@@ -144,6 +144,23 @@ def test_a_wrong_choice_comes_back_to_the_columns_with_the_reason(server):
         assert ("cannot read the times in “From”" if start else "Choose the column that says when the call started") in page["html"]
 
 
+def test_dates_that_fit_both_orders_are_never_read_silently(server):
+    text = b"Date,From,To\n01/05/2026 10:00:00,0201,201\n12/05/2026 09:00:00,0202,201\n07/12/2026 11:00:00,0203,201\n"
+    page = step(server, {"step": "start"}, text)[1]
+    assert page["step"] == 2 and "How dates are written" in page["html"]
+    # a column map without a date order skips the matching screen
+    m = {"map": {"start": "Date", "caller": "From", "callee": "To"}}
+    page = step(server, {**m, "step": "start"}, text)[1]
+    assert page["step"] == 3 and "Please check the dates" in page["html"]
+    assert "1 May 2026 (day first)" in page["html"] and "5 January 2026 (month first)" in page["html"]
+    page = step(server, {**m, "step": "confirm", "timeFormat": "%m/%d/%Y %H:%M:%S"}, text)[1]
+    assert page["settings"]["timeFormat"] == "%m/%d/%Y %H:%M:%S" and "Please check the dates" in page["html"]
+    assert "12 Jul" in page["html"] and "7 Dec" not in page["html"]
+    # nothing to ask when only one order fits
+    page = step(server, {**m, "step": "start"}, text + b"25/12/2026 11:00:00,0204,201\n")[1]
+    assert page["step"] == 3 and "Please check the dates" not in page["html"]
+
+
 @pytest.mark.parametrize("value, formats", [
     (["2026-12-07 08:00:00"], [""]), (["1797430275"], [""]), (["25/12/2026 08:00"], ["%d/%m/%Y %H:%M"]),
     (["12/25/2026 8:00 AM"], ["%m/%d/%Y %I:%M %p"]), (["nonsense"], []), ([], []),

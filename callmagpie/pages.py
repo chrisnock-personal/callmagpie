@@ -231,7 +231,7 @@ def columns_box():
 <p class="gap"><button class="btn ghost" data-go="start">Read with this field order</button></p></div>""")
 
 
-def confirm_screen(calls, rows, how, fmt, zones, tz, extensions, voicemail, queue_like, chosen_queues, has):
+def confirm_screen(calls, rows, how, fmt, zones, tz, extensions, voicemail, queue_like, chosen_queues, has, dates):
     table = [h('<tr><td>{when}</td><td data-l="{l}">{who}</td><td data-l="Way">{way}</td><td>{o}</td><td data-l="Answered by">{by}</td>'
                '<td data-l="Talked for">{talked}</td></tr>', l="Called" if c["way"] == "Outgoing" else "From", who=who(c),
                o=result_pill(c), **{k: c[k] for k in ("when", "way", "by", "talked")}) for c in rows]
@@ -240,6 +240,9 @@ def confirm_screen(calls, rows, how, fmt, zones, tz, extensions, voicemail, queu
                '<div class="row wide gap">{q}</div></div>', q=[
                    h('<label><input type="checkbox" data-queue="{n}"{c}> {n} is a queue</label>', n=n,
                      c=Safe(" checked") if n in chosen_queues else "") for n in queue_like]) if queue_like else ""
+    order = h('<p class="note gap"><b>⚠ Please check the dates.</b> They can be read in more than one way. The first one is '
+              '<select name="timeFormat" aria-label="How dates are written">{o}</select></p>',
+              o=options(dates, dates[0][0])) if len(dates) > 1 else ""
     extra = ""
     if fmt.startswith("asterisk"):
         extra = add_file("queueLog", "Add queue log", has, "Asterisk's queue_log file gives exact waits.")
@@ -248,7 +251,7 @@ def confirm_screen(calls, rows, how, fmt, zones, tz, extensions, voicemail, queu
     vm = h('<label>Voicemail numbers or devices<br><input type="text" name="voicemail" value="{v}" placeholder="8000, VoiceMail*">'
            '</label>', v=voicemail) if fmt != "csv" else ""
     zone = "Show times in" if fmt == "cucm" else "Times in the file are"
-    return h("""<h1 tabindex="-1">{title}</h1><p>{first} Compare one with what you remember, especially the time.</p><p class="small muted">{how}</p>
+    return h("""<h1 tabindex="-1">{title}</h1><p>{first} Compare one with what you remember, especially the time.</p><p class="small muted">{how}</p>{order}
 <div class="card"><table class="stack"><thead><tr><th scope="col">When</th><th scope="col">Number</th><th scope="col">Way</th><th scope="col">Outcome</th><th scope="col">Answered by</th><th scope="col">Talked for</th></tr></thead><tbody>{table}</tbody></table></div>
 {queues}<div class="card"><h2>Things that change the numbers</h2><div class="row wide">
 <label>{zone}<br><select name="tz">{zones}</select></label>
@@ -256,7 +259,7 @@ def confirm_screen(calls, rows, how, fmt, zones, tz, extensions, voicemail, queu
 <div class="row gap"><button class="btn" data-go="result">Yes, show the result</button>{back}</div>""",
              title="Does this look right?" if len(calls.records) == 1 else "Do these look right?",
              first="One call." if len(calls.records) == 1 else f"The first {len(rows)} of {len(calls.records):,} calls.",
-             how=how, table=table, queues=queues, zone=zone, zones=options([(z, z.replace("_", " ")) for z in zones], tz),
+             how=how, order=order, table=table, queues=queues, zone=zone, zones=options([(z, z.replace("_", " ")) for z in zones], tz),
              ext=options(EXTENSIONS.items(), extensions), vm=vm, extra=extra, notes=notes_box(calls.warnings),
              back=h('<button class="btn ghost" data-go="match">No, fix the columns</button>') if fmt == "csv" else
              h('<button class="btn ghost" data-go="restart">No, use another file</button>'))

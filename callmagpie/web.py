@@ -55,6 +55,7 @@ class Read(NamedTuple):
     how: str
     tz: object
     internal: str
+    dates: list  # the ways to read the dates of a mapped file, the one used first
 
 
 # ---------- what the browser sent ----------
@@ -157,6 +158,12 @@ def date_formats(rows, cmap, chosen):
     return found
 
 
+def date_choices(found, first):
+    """[(format, the first date read that way)]."""
+    return [(f, "{} {:%B %Y}".format(t.day, t) + (f" ({'day' if f.index('%d') < f.index('%m') else 'month'} first)" if "%d" in f and "%m" in f else ""))
+            for f in found if f for t in [reads(first, f)]]
+
+
 def read(s, data):
     text, fmt, how, columns = recognise(s, data)
     if fmt is None:
@@ -166,10 +173,12 @@ def read(s, data):
     low, high = s["extensions"].split("-")
     internal = rf"\d{{{low},{high}}}"
     cmap = s["map"] if fmt == "csv" else {}
+    dates = []
     if fmt == "csv":
         if "start" not in cmap:
             raise Problem("Choose the column that says when the call started.")
-        s["timeFormat"] = use_format(text, cmap, s["timeFormat"])
+        dates = use_format(text, cmap, s["timeFormat"])
+        s["timeFormat"] = dates[0][0] if dates else ""
     extra = {k: io.StringIO(decode(data[k], words)) for k, words in (
         ("cmr", "the call quality file"), ("queueLog", "the queue log")) if data.get(k, b"").strip()}
     calls = convert(io.StringIO(text), fmt, cmap, s["states"], tz, s["timeFormat"] if fmt == "csv" and s["timeFormat"] else None,
@@ -180,10 +189,11 @@ def read(s, data):
     if not calls.records:
         raise Problem(NO_CALLS)
     warnings = uneven_rows(text, fmt, columns, None) + [f"check this call: {p}" for r in calls.records for p in validate(r)]
-    return Read(calls._replace(warnings=warnings + calls.warnings), fmt, how, tz, internal)
+    return Read(calls._replace(warnings=warnings + calls.warnings), fmt, how, tz, internal, dates)
 
 
 def use_format(text, cmap, chosen):
+    """The ways to read the times, as date_choices: the first is used. None for ISO or epoch times."""
     check_columns(cmap, read_header(text))
     rows = csv_rows(text)
     found = date_formats(rows, cmap, chosen)
@@ -191,7 +201,7 @@ def use_format(text, cmap, chosen):
         values = column_values(rows, cmap["start"])
         raise Problem(f"We cannot read the times in “{cmap['start']}”" + (f", such as “{values[0][:60]}”" if values else ": it is empty")
                       + ".\nChoose a column with the date and the time together.")
-    return found[0]
+    return date_choices(found, column_values(rows, cmap["start"])[0])
 
 
 # ---------- the steps ----------
@@ -208,8 +218,7 @@ def show_match(s, data, message=""):
     check = {k: w for k, w in why.items() if cmap.get(k) == guessed[k]}
     dates = date_formats(rows, cmap, s["timeFormat"])
     first = column_values(rows, cmap["start"])[0] if dates else ""
-    shown = [(f, "{} {:%B %Y}".format(t.day, t) + (f" ({'day' if f.index('%d') < f.index('%m') else 'month'} first)" if "%d" in f and "%m" in f else ""))
-             for f in dates if f for t in [reads(first, f)]]
+    shown = date_choices(dates, first)
     words = []
     if "state" in cmap:
         for word, _ in Counter(column_values(rows, cmap["state"])).most_common(30):
@@ -242,7 +251,7 @@ def show_confirm(s, data, r):
     how = f"Read as {NAMES[r.format]}" + ("." if r.format == "csv" else f": {pages.plain(r.how)}.")
     return {"step": 3, "settings": kept(s), "html": pages.confirm_screen(
         r.calls, rows, how, r.format, offer, s["tz"], s["extensions"], s["voicemail"],
-        queue_like(r.calls) if r.format == "csv" else [], s["queueNumbers"], set(data))}
+        queue_like(r.calls) if r.format == "csv" else [], s["queueNumbers"], set(data), r.dates)}
 
 
 def describe_call(r, wanted, mask=False):
