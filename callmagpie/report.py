@@ -1,0 +1,293 @@
+"""The report for many calls: answered, missed and abandoned calls, busy hours,
+waiting and talk time, top callers, worst-sounding calls."""
+import re
+from collections import Counter, defaultdict
+
+from .readers import parse_time
+
+DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def stats(values):
+    v = sorted(x for x in values if x is not None)
+    if not v:
+        return None
+    mid = len(v) // 2
+    median = v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2
+    p90 = v[max(0, -(-len(v) * 9 // 10) - 1)]  # nearest rank
+    return {"count": len(v), "mean": round(sum(v) / len(v), 1), "median": round(median, 1),
+            "p90": round(p90, 1), "max": round(v[-1], 1), "total": round(sum(v), 1)}
+
+
+def outcome(rec):
+    """answered | system | missed | abandoned | ongoing."""
+    state = rec.get("callState")
+    if state != "ended":
+        return state if state in ("missed", "abandoned", "ongoing") else "missed"
+    by = next((v for k, v in (rec.get("vendorSpecificFields") or {}).items()
+               if k.endswith(".answeredBy")), "person")
+    return "system" if by == "system" else "answered"
+
+
+def party(rec, roles):
+    return next((p for p in rec.get("participants") or [] if p.get("role") in roles), {})
+
+
+def masker(enabled, internal):
+    def mask(number):
+        number = number or "unknown"
+        if not enabled or internal.fullmatch(number) or len(number) <= 4:
+            return number
+        return "*" * (len(number) - 3) + number[-3:]
+    return mask
+
+
+def party_masker(enabled, internal, inside):
+    """Like masker(), but a party inside the phone system keeps its name (agent-07)."""
+    return (lambda v: mask_text(v or "unknown", enabled, internal)) if inside else masker(enabled, internal)
+
+
+def mask_text(value, hide, internal):
+    """Mask number-like tokens in free text (names/extensions kept)."""
+    if not hide:
+        return value
+    text = str(value or "")
+    def repl(m):
+        token = m.group(0)
+        if internal.fullmatch(token):
+            return token
+        digits = re.sub(r"\D", "", token)
+        if len(digits) < 5:
+            return token
+        # keep last 3 digits visible, preserve punctuation shape
+        seen = 0
+        keep_from = len(digits) - 3
+        out = []
+        for ch in token:
+            if ch.isdigit():
+                out.append(ch if seen >= keep_from else "*")
+                seen += 1
+            else:
+                out.append(ch)
+        return "".join(out)
+    return re.sub(r"\+?\d[\d\s().-]{3,}\d", repl, text)
+
+
+def analyse(records, tz, sla=20.0, mos_threshold=3.5, top=10, mask=False, internal=r"\d{2,5}"):
+    internal = re.compile(internal)
+    hide = masker(mask, internal)
+    out = {"records": len(records), "timezone": str(tz), "notes": []}
+    if not records:
+        out["notes"].append("no call records")
+        return out
+    starts = []
+    by_dir = defaultdict(Counter)
+    hours, days = defaultdict(Counter), Counter()
+    answer_times, talk, handle = [], [], []
+    wait = {"answered": [], "abandoned": []}
+    estimated_wait = no_wait = dialled_only = 0
+    callers = defaultdict(Counter)
+    agents = defaultdict(lambda: {"calls": 0, "talkSeconds": 0.0})
+    quality, no_mos = [], 0
+    for r in records:
+        t0 = parse_time(r.get("interactionStartTime") or r["callStartTime"])
+        t_conn = parse_time(r["callStartTime"]) if r.get("callStartTime") else t0
+        t_end = parse_time(r["callEndTime"]) if r.get("callEndTime") else None
+        if t_end is None:
+            # ongoing/partial record: skip duration-based stats
+            t_end = t_conn
+        starts.append(t0)
+        direction = r.get("callDirection") or "unknown"
+        res = outcome(r)
+        by_dir[direction][res] += 1
+        by_dir[direction]["total"] += 1
+        local = t0.astimezone(tz)
+        if direction == "inbound":
+            hours[local.hour]["calls"] += 1
+            hours[local.hour][res] += 1
+            days[DAYS[local.weekday()]] += 1
+            caller = party(r, ("caller",)).get("extension")
+            callers[caller]["calls"] += 1
+            callers[caller][res] += 1
+        if res == "answered":
+            vendor = r.get("vendorSpecificFields") or {}
+            answer_unknown = bool(r.get("answerTimeUnknown") or any(k.endswith(".answerTimeUnknown") for k in vendor))
+            talk_unknown = bool(any(k.endswith(".talkTimeUnknown") for k in vendor))
+            end_known = parse_time(r.get("callEndTime")) if r.get("callEndTime") else None
+            if end_known is not None:
+                secs = (end_known - t_conn).total_seconds()
+                if not talk_unknown and secs >= 0:
+                    talk.append(secs)
+                wrap = (r.get("wrapUpInfo") or {}).get("wrapUpDurationSeconds")
+                if wrap is not None and not talk_unknown:
+                    handle.append(secs + wrap)
+            else:
+                secs = None
+            if direction == "inbound" and not answer_unknown:
+                answer_times.append((t_conn - t0).total_seconds())
+            who = party(r, ("callee", "transfer_target")) if direction != "outbound" else party(r, ("caller",))
+            key = who.get("userId") or who.get("extension")
+            if direction == "inbound" and key == (r.get("callSource") or {}).get("huntNumber"):
+                dialled_only += 1
+            if key:
+                agents[key]["calls"] += 1
+                if secs is not None and not talk_unknown and secs >= 0:
+                    agents[key]["talkSeconds"] += secs
+        q = (r.get("callSource") or {}).get("timeInQueueSeconds")
+        if q is None and res == "answered" and (r.get("callSource") or {}).get("queueInfo"):
+            no_wait += 1
+        if q is not None and res in wait:
+            wait[res].append(q)
+            if any(k.endswith(".queueWaitEstimated") for k in r.get("vendorSpecificFields") or {}):
+                estimated_wait += 1
+        mos = (r.get("qos") or {}).get("mosScore")
+        if mos is None:
+            no_mos += 1
+        else:
+            quality.append((mos, r))
+
+    out["period"] = {"first": min(starts).astimezone(tz).isoformat(timespec="minutes"),
+                     "last": max(starts).astimezone(tz).isoformat(timespec="minutes")}
+    out["byDirection"] = {d: dict(c) for d, c in sorted(by_dir.items())}
+    inbound = by_dir.get("inbound", Counter())
+    if inbound["total"]:
+        out["inbound"] = {
+            "total": inbound["total"], "answered": inbound["answered"], "missed": inbound["missed"],
+            "abandoned": inbound["abandoned"], "systemOnly": inbound["system"],
+            "answerRatePercent": round(100.0 * inbound["answered"] / inbound["total"], 1)}
+    if answer_times:
+        s = stats(answer_times)
+        s["withinSlaPercent"] = round(100.0 * sum(1 for x in answer_times if x <= sla) / len(answer_times), 1)
+        s["slaSeconds"] = sla
+        out["timeToAnswer"] = s
+    if wait["answered"] or wait["abandoned"]:
+        out["queueWait"] = {"answered": stats(wait["answered"]), "abandoned": stats(wait["abandoned"]),
+                            "estimatedFromCdr": estimated_wait}
+    out["talkTime"] = stats(talk)
+    if handle:
+        out["handleTime"] = stats(handle)
+    out["busiestHours"] = [
+        {"hour": f"{h:02d}:00", "calls": c["calls"], "notAnswered": c["missed"] + c["abandoned"]}
+        for h, c in sorted(hours.items(), key=lambda kv: (-kv[1]["calls"], kv[0]))]
+    out["busiestDays"] = [{"day": d, "calls": n} for d, n in days.most_common()]
+    out["topCallers"] = [
+        {"caller": hide(c), "calls": v["calls"], "answered": v["answered"],
+         "notAnswered": v["missed"] + v["abandoned"]}
+        for c, v in sorted(callers.items(), key=lambda kv: (-kv[1]["calls"], kv[0] or ""))[:top]]
+    out["topAnswerers"] = [
+        {"who": mask_text(k, mask, internal), "calls": v["calls"], "talkSeconds": round(v["talkSeconds"], 1)}
+        for k, v in sorted(agents.items(), key=lambda kv: (-kv[1]["calls"], kv[0]))[:top]]
+    quality.sort(key=lambda mr: (mr[0], mr[1]["callId"]))
+    out["quality"] = {
+        "withMos": len(quality), "withoutMos": no_mos, "threshold": mos_threshold,
+        "belowThreshold": sum(1 for m, _ in quality if m < mos_threshold),
+        "worst": [{"callId": r["callId"], "mos": m, "start": r.get("interactionStartTime"),
+                   **{k: v for k, v in (r.get("qos") or {}).items() if k != "mosScore"}}
+                  for m, r in quality[:top]]}
+    totals = []
+    for r in records:
+        end = parse_time(r.get("interactionEndTime") or r["callEndTime"])
+        start = parse_time(r.get("interactionStartTime") or r["callStartTime"])
+        if end is not None and start is not None:
+            totals.append((end - start).total_seconds())
+    all_wait = wait["answered"] + wait["abandoned"]
+    out["averageDurations"] = {k: round(sum(v) / len(v), 1) for k, v in (
+        ("queueWaitSeconds", all_wait), ("talkSeconds", talk), ("totalCallSeconds", totals)) if v}
+    if not quality:
+        out["notes"].append("no MOS in these records: the source did not export call quality")
+    if dialled_only:
+        out["notes"].append(f"{dialled_only} answered calls name only the number dialled, not who answered "
+                            "(the source did not record it), so 'who handled' shows that number")
+    if no_wait:
+        out["notes"].append(f"{no_wait} answered queue calls have no queue wait in the source "
+                            "(for Asterisk, add the queue log with --queue-log)")
+    unknown_answers = sum(1 for r in records if outcome(r) == "answered" and (
+        r.get("answerTimeUnknown") or any(k.endswith('.answerTimeUnknown') for k in (r.get('vendorSpecificFields') or {}))))
+    if unknown_answers:
+        out["notes"].append(f"{unknown_answers} answered calls have no person-answer time in the source; "
+                            "they were left out of time-to-answer and SLA; any talk time shown for them may include ringing")
+    unknown_talk = sum(1 for r in records if outcome(r) == "answered" and any(
+        k.endswith(".talkTimeUnknown") for k in (r.get("vendorSpecificFields") or {})))
+    if unknown_talk:
+        out["notes"].append(f"{unknown_talk} answered calls have no person talk time in the source (for example, a menu "
+                            "answered first); they were left out of talk and handle time")
+    if estimated_wait:
+        out["notes"].append(f"queue wait for {estimated_wait} calls is estimated from CDR leg times, "
+                            "not from a queue log")
+    if by_dir.get("unknown"):
+        out["notes"].append(f"{by_dir['unknown']['total']} calls have an unknown direction")
+    return out
+
+
+def dur(seconds):
+    if seconds is None:
+        return "-"
+    s = int(round(seconds))
+    h, rest = divmod(s, 3600)
+    m, s = divmod(rest, 60)
+    return f"{h}h{m:02d}m" if h else (f"{m}m{s:02d}s" if m else f"{s}s")
+
+
+def line_stats(label, s):
+    if not s:
+        return f"{label}: no data"
+    return (f"{label} ({s['count']} calls): median {dur(s['median'])}, mean {dur(s['mean'])}, "
+            f"p90 {dur(s['p90'])}, max {dur(s['max'])}")
+
+
+def render(rep):
+    lines = []
+    if "period" not in rep:
+        return "No call records.\n"
+    p = rep["period"]
+    lines.append(f"{rep['records']} calls, {p['first']} to {p['last']} ({rep['timezone']})")
+    for d, c in rep["byDirection"].items():
+        parts = [f"{k} {c[k]}" for k in ("answered", "system", "missed", "abandoned", "ongoing") if c.get(k)]
+        lines.append(f"  {d}: {c['total']} ({', '.join(parts)})")
+    if "inbound" in rep:
+        i = rep["inbound"]
+        lines.append(f"Inbound answer rate: {i['answerRatePercent']}% "
+                     f"({i['answered']} of {i['total']}; not answered {i['missed'] + i['abandoned']}: "
+                     f"missed {i['missed']}, abandoned {i['abandoned']}; "
+                     f"IVR/announcement only {i['systemOnly']})")
+    if "timeToAnswer" in rep:
+        t = rep["timeToAnswer"]
+        lines.append(line_stats("Time to answer, inbound", t) +
+                     f"; {t['withinSlaPercent']}% within {dur(t['slaSeconds'])}")
+    if "queueWait" in rep:
+        q = rep["queueWait"]
+        tag = " (estimated)" if q["estimatedFromCdr"] else ""
+        lines.append(line_stats(f"Queue wait{tag}, answered", q["answered"]))
+        lines.append(line_stats(f"Queue wait{tag}, abandoned", q["abandoned"]))
+    lines.append(line_stats("Talk time", rep["talkTime"]) +
+                 (f"; total {dur(rep['talkTime']['total'])}" if rep["talkTime"] else ""))
+    if "handleTime" in rep:
+        lines.append(line_stats("Handle time (talk + wrap-up)", rep["handleTime"]))
+    if rep["busiestHours"]:
+        lines.append("Busiest hours, inbound: " + " | ".join(
+            f"{h['hour']} {h['calls']} ({h['notAnswered']} not answered)" for h in rep["busiestHours"][:5]))
+        worst = sorted((h for h in rep["busiestHours"] if h["notAnswered"]),
+                       key=lambda h: (-h["notAnswered"] / h["calls"], -h["notAnswered"], h["hour"]))[:3]
+        if worst:
+            lines.append("Hours with most calls not answered, inbound: " + " | ".join(
+                f"{h['hour']} {h['notAnswered']} of {h['calls']} ({round(100.0 * h['notAnswered'] / h['calls'])}%)"
+                for h in worst))
+        lines.append("Busiest days, inbound: " + " | ".join(f"{d['day']} {d['calls']}"
+                                                            for d in rep["busiestDays"]))
+    if rep["topCallers"]:
+        lines.append("Top inbound callers:")
+        lines += [f"  {c['caller']}: {c['calls']} calls, {c['notAnswered']} not answered"
+                  for c in rep["topCallers"]]
+    if rep["topAnswerers"]:
+        lines.append("Who handled most answered calls:")
+        lines += [f"  {a['who']}: {a['calls']} calls, {dur(a['talkSeconds'])} talk" for a in rep["topAnswerers"]]
+    q = rep["quality"]
+    if q["withMos"]:
+        lines.append(f"Call quality: {q['belowThreshold']} of {q['withMos']} calls with MOS below "
+                     f"{q['threshold']}; worst:")
+        for w in q["worst"]:
+            extra = ", ".join(f"{k} {v}" for k, v in w.items() if k not in ("callId", "mos", "start"))
+            lines.append(f"  MOS {w['mos']}  {w['callId']}  {w['start']}" + (f"  ({extra})" if extra else ""))
+    for n in rep["notes"]:
+        lines.append(f"Note: {n}")
+    return "\n".join(lines) + "\n"

@@ -1,0 +1,666 @@
+{
+ "report": {
+  "records": 8,
+  "timezone": "UTC+01:00",
+  "notes": [],
+  "period": {
+   "first": "2026-12-16T15:23+01:00",
+   "last": "2026-12-16T15:24+01:00"
+  },
+  "byDirection": {
+   "inbound": {
+    "answered": 2,
+    "total": 7,
+    "missed": 3,
+    "system": 1,
+    "abandoned": 1
+   },
+   "outbound": {
+    "answered": 1,
+    "total": 1
+   }
+  },
+  "inbound": {
+   "total": 7,
+   "answered": 2,
+   "missed": 3,
+   "abandoned": 1,
+   "systemOnly": 1,
+   "answerRatePercent": 28.6
+  },
+  "timeToAnswer": {
+   "count": 2,
+   "mean": 1.5,
+   "median": 1.5,
+   "p90": 3.0,
+   "max": 3.0,
+   "total": 3.0,
+   "withinSlaPercent": 100.0,
+   "slaSeconds": 20.0
+  },
+  "queueWait": {
+   "answered": {
+    "count": 1,
+    "mean": 3.0,
+    "median": 3.0,
+    "p90": 3.0,
+    "max": 3.0,
+    "total": 3.0
+   },
+   "abandoned": {
+    "count": 1,
+    "mean": 8.0,
+    "median": 8.0,
+    "p90": 8.0,
+    "max": 8.0,
+    "total": 8.0
+   },
+   "estimatedFromCdr": 0
+  },
+  "talkTime": {
+   "count": 3,
+   "mean": 5.0,
+   "median": 5.0,
+   "p90": 5.0,
+   "max": 5.0,
+   "total": 15.0
+  },
+  "busiestHours": [
+   {
+    "hour": "15:00",
+    "calls": 7,
+    "notAnswered": 4
+   }
+  ],
+  "busiestDays": [
+   {
+    "day": "Wed",
+    "calls": 7
+   }
+  ],
+  "topCallers": [
+   {
+    "caller": "01632960011",
+    "calls": 1,
+    "answered": 1,
+    "notAnswered": 0
+   },
+   {
+    "caller": "01632960022",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 1
+   },
+   {
+    "caller": "01632960033",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 1
+   },
+   {
+    "caller": "01632960044",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 1
+   },
+   {
+    "caller": "01632960055",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 0
+   },
+   {
+    "caller": "01632960077",
+    "calls": 1,
+    "answered": 1,
+    "notAnswered": 0
+   },
+   {
+    "caller": "01632960088",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 1
+   }
+  ],
+  "topAnswerers": [
+   {
+    "who": "201",
+    "calls": 1,
+    "talkSeconds": 5.0
+   },
+   {
+    "who": "202",
+    "calls": 1,
+    "talkSeconds": 5.0
+   },
+   {
+    "who": "203",
+    "calls": 1,
+    "talkSeconds": 5.0
+   }
+  ],
+  "quality": {
+   "withMos": 5,
+   "withoutMos": 3,
+   "threshold": 3.5,
+   "belowThreshold": 0,
+   "worst": [
+    {
+     "callId": "82020b7d-0a7e-46a3-89f3-8d1939fd5afe",
+     "mos": 4.5,
+     "start": "2026-12-16T14:24:29.000Z"
+    },
+    {
+     "callId": "ddd07574-ae81-464f-a6d3-37645900e7b0",
+     "mos": 4.5,
+     "start": "2026-12-16T14:24:37.000Z"
+    },
+    {
+     "callId": "f0bbf586-9525-4283-a852-9e37e68ce4e4",
+     "mos": 4.5,
+     "start": "2026-12-16T14:23:32.000Z"
+    },
+    {
+     "callId": "f355da48-210c-491a-8670-beef3f8e3011",
+     "mos": 4.5,
+     "start": "2026-12-16T14:24:01.000Z"
+    },
+    {
+     "callId": "f7ac2d14-cd45-49e5-a6c1-214d3da84294",
+     "mos": 4.5,
+     "start": "2026-12-16T14:24:08.000Z"
+    }
+   ]
+  },
+  "averageDurations": {
+   "queueWaitSeconds": 5.5,
+   "talkSeconds": 5.0,
+   "totalCallSeconds": 6.4
+  }
+ },
+ "text": "8 calls, 2026-12-16T15:23+01:00 to 2026-12-16T15:24+01:00 (UTC+01:00)\n  inbound: 7 (answered 2, system 1, missed 3, abandoned 1)\n  outbound: 1 (answered 1)\nInbound answer rate: 28.6% (2 of 7; not answered 4: missed 3, abandoned 1; IVR/announcement only 1)\nTime to answer, inbound (2 calls): median 2s, mean 2s, p90 3s, max 3s; 100.0% within 20s\nQueue wait, answered (1 calls): median 3s, mean 3s, p90 3s, max 3s\nQueue wait, abandoned (1 calls): median 8s, mean 8s, p90 8s, max 8s\nTalk time (3 calls): median 5s, mean 5s, p90 5s, max 5s; total 15s\nBusiest hours, inbound: 15:00 7 (4 not answered)\nHours with most calls not answered, inbound: 15:00 4 of 7 (57%)\nBusiest days, inbound: Wed 7\nTop inbound callers:\n  01632960011: 1 calls, 0 not answered\n  01632960022: 1 calls, 1 not answered\n  01632960033: 1 calls, 1 not answered\n  01632960044: 1 calls, 1 not answered\n  01632960055: 1 calls, 0 not answered\n  01632960077: 1 calls, 0 not answered\n  01632960088: 1 calls, 1 not answered\nWho handled most answered calls:\n  201: 1 calls, 5s talk\n  202: 1 calls, 5s talk\n  203: 1 calls, 5s talk\nCall quality: 0 of 5 calls with MOS below 3.5; worst:\n  MOS 4.5  82020b7d-0a7e-46a3-89f3-8d1939fd5afe  2026-12-16T14:24:29.000Z\n  MOS 4.5  ddd07574-ae81-464f-a6d3-37645900e7b0  2026-12-16T14:24:37.000Z\n  MOS 4.5  f0bbf586-9525-4283-a852-9e37e68ce4e4  2026-12-16T14:23:32.000Z\n  MOS 4.5  f355da48-210c-491a-8670-beef3f8e3011  2026-12-16T14:24:01.000Z\n  MOS 4.5  f7ac2d14-cd45-49e5-a6c1-214d3da84294  2026-12-16T14:24:08.000Z\n",
+ "records": [
+  {
+   "callId": "f0bbf586-9525-4283-a852-9e37e68ce4e4",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-16T14:23:32.000Z",
+   "callStartTime": "2026-12-16T14:23:35.000Z",
+   "callEndTime": "2026-12-16T14:23:40.000Z",
+   "durationSeconds": 5.0,
+   "callState": "ended",
+   "callDirection": "inbound",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960011",
+     "userId": null,
+     "displayName": "Alex Example"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "202",
+     "userId": "202"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-16T14:23:32.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 600 via bridge"
+    },
+    {
+     "eventTime": "2026-12-16T14:23:35.000Z",
+     "eventType": "connected",
+     "detail": "answered by 600"
+    },
+    {
+     "eventTime": "2026-12-16T14:23:40.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "FreeSWITCH",
+   "callSource": {
+    "huntNumber": "600"
+   },
+   "qos": {
+    "mosScore": 4.5
+   },
+   "vendorSpecificFields": {
+    "org.freeswitch.context": "public",
+    "org.freeswitch.hangup_cause": "NORMAL_CLEARING",
+    "org.freeswitch.last_app": "bridge",
+    "org.freeswitch.sip_hangup_disposition": "recv_bye",
+    "org.freeswitch.legs": 1,
+    "org.freeswitch.answeredBy": "person"
+   }
+  },
+  {
+   "callId": "2f208384-bd0f-471b-a739-fb9f5787ed72",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-16T14:23:43.000Z",
+   "callStartTime": "2026-12-16T14:23:43.000Z",
+   "callEndTime": "2026-12-16T14:23:43.000Z",
+   "durationSeconds": 0.0,
+   "callState": "missed",
+   "callDirection": "inbound",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960022",
+     "userId": null
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "600",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-16T14:23:43.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 600 via bridge"
+    },
+    {
+     "eventTime": "2026-12-16T14:23:43.000Z",
+     "eventType": "missed",
+     "detail": "600: USER_BUSY"
+    },
+    {
+     "eventTime": "2026-12-16T14:23:43.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "FreeSWITCH",
+   "callSource": {
+    "huntNumber": "600"
+   },
+   "vendorSpecificFields": {
+    "org.freeswitch.context": "public",
+    "org.freeswitch.hangup_cause": "USER_BUSY",
+    "org.freeswitch.last_app": "bridge",
+    "org.freeswitch.sip_hangup_disposition": "send_refuse",
+    "org.freeswitch.legs": 1,
+    "org.freeswitch.answeredBy": "none"
+   }
+  },
+  {
+   "callId": "3ad0c948-f821-45f4-b5f6-733d87ef9883",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-16T14:23:47.000Z",
+   "callStartTime": "2026-12-16T14:23:52.000Z",
+   "callEndTime": "2026-12-16T14:23:52.000Z",
+   "durationSeconds": 0.0,
+   "callState": "missed",
+   "callDirection": "inbound",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960033",
+     "userId": null,
+     "displayName": "Sam Sample"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "601",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-16T14:23:47.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 601 via bridge"
+    },
+    {
+     "eventTime": "2026-12-16T14:23:52.000Z",
+     "eventType": "missed",
+     "detail": "601: NORMAL_CLEARING"
+    },
+    {
+     "eventTime": "2026-12-16T14:23:52.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "FreeSWITCH",
+   "callSource": {
+    "huntNumber": "601"
+   },
+   "vendorSpecificFields": {
+    "org.freeswitch.context": "public",
+    "org.freeswitch.hangup_cause": "NORMAL_CLEARING",
+    "org.freeswitch.last_app": "bridge",
+    "org.freeswitch.sip_hangup_disposition": "send_refuse",
+    "org.freeswitch.legs": 1,
+    "org.freeswitch.answeredBy": "none"
+   }
+  },
+  {
+   "callId": "49d7b92a-8550-4773-83bf-11f6fdc3dbea",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-16T14:23:55.000Z",
+   "callStartTime": "2026-12-16T14:23:58.000Z",
+   "callEndTime": "2026-12-16T14:23:58.000Z",
+   "durationSeconds": 0.0,
+   "callState": "missed",
+   "callDirection": "inbound",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960044",
+     "userId": null
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "600",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-16T14:23:55.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 600 via bridge"
+    },
+    {
+     "eventTime": "2026-12-16T14:23:58.000Z",
+     "eventType": "missed",
+     "detail": "600: ORIGINATOR_CANCEL (caller hung up)"
+    },
+    {
+     "eventTime": "2026-12-16T14:23:58.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "FreeSWITCH",
+   "callSource": {
+    "huntNumber": "600"
+   },
+   "vendorSpecificFields": {
+    "org.freeswitch.context": "public",
+    "org.freeswitch.hangup_cause": "ORIGINATOR_CANCEL",
+    "org.freeswitch.last_app": "bridge",
+    "org.freeswitch.sip_hangup_disposition": "recv_cancel",
+    "org.freeswitch.legs": 1,
+    "org.freeswitch.answeredBy": "none"
+   }
+  },
+  {
+   "callId": "f355da48-210c-491a-8670-beef3f8e3011",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-16T14:24:01.000Z",
+   "callStartTime": "2026-12-16T14:24:01.000Z",
+   "callEndTime": "2026-12-16T14:24:05.000Z",
+   "durationSeconds": 4.0,
+   "callState": "ended",
+   "callDirection": "inbound",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960055",
+     "userId": null
+    },
+    {
+     "participantId": "p2",
+     "role": "ivr",
+     "extension": "500",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-16T14:24:01.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 500 via sleep"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:01.000Z",
+     "eventType": "connected",
+     "detail": "answered by 500"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:05.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "FreeSWITCH",
+   "callSource": {
+    "huntNumber": "500"
+   },
+   "qos": {
+    "mosScore": 4.5
+   },
+   "vendorSpecificFields": {
+    "org.freeswitch.context": "public",
+    "org.freeswitch.hangup_cause": "NORMAL_CLEARING",
+    "org.freeswitch.last_app": "sleep",
+    "org.freeswitch.sip_hangup_disposition": "recv_bye",
+    "org.freeswitch.legs": 1,
+    "org.freeswitch.answeredBy": "system"
+   }
+  },
+  {
+   "callId": "f7ac2d14-cd45-49e5-a6c1-214d3da84294",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-16T14:24:08.000Z",
+   "callStartTime": "2026-12-16T14:24:21.000Z",
+   "callEndTime": "2026-12-16T14:24:26.000Z",
+   "durationSeconds": 5.0,
+   "callState": "ended",
+   "callDirection": "outbound",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "201",
+     "userId": "201",
+     "displayName": "Reception"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "01632960066",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-16T14:24:08.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 01632960066 via bridge"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:21.000Z",
+     "eventType": "connected",
+     "detail": "answered by 01632960066"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:26.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "FreeSWITCH",
+   "callSource": null,
+   "qos": {
+    "mosScore": 4.5
+   },
+   "vendorSpecificFields": {
+    "org.freeswitch.context": "default",
+    "org.freeswitch.hangup_cause": "NORMAL_CLEARING",
+    "org.freeswitch.last_app": "bridge",
+    "org.freeswitch.sip_hangup_disposition": "recv_bye",
+    "org.freeswitch.legs": 1,
+    "org.freeswitch.answeredBy": "person"
+   }
+  },
+  {
+   "callId": "82020b7d-0a7e-46a3-89f3-8d1939fd5afe",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-16T14:24:29.000Z",
+   "callStartTime": "2026-12-16T14:24:29.000Z",
+   "callEndTime": "2026-12-16T14:24:34.000Z",
+   "durationSeconds": 5.0,
+   "callState": "ended",
+   "callDirection": "inbound",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960077",
+     "userId": null
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "203",
+     "userId": "203",
+     "group": "support@default"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-16T14:24:29.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 400 via callcenter (queue support@default)"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:29.000Z",
+     "eventType": "connected",
+     "detail": "answered by 400"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:34.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "FreeSWITCH",
+   "callSource": {
+    "huntNumber": "400",
+    "queueInfo": "support@default",
+    "timeInQueueSeconds": 3.0
+   },
+   "qos": {
+    "mosScore": 4.5
+   },
+   "vendorSpecificFields": {
+    "org.freeswitch.context": "public",
+    "org.freeswitch.hangup_cause": "NORMAL_CLEARING",
+    "org.freeswitch.last_app": "callcenter",
+    "org.freeswitch.sip_hangup_disposition": "recv_bye",
+    "org.freeswitch.legs": 1,
+    "org.freeswitch.answeredBy": "person"
+   }
+  },
+  {
+   "callId": "ddd07574-ae81-464f-a6d3-37645900e7b0",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "23c4e6f8-b232-4b3d-98f7-dd594d105406"
+   ],
+   "interactionStartTime": "2026-12-16T14:24:37.000Z",
+   "callStartTime": "2026-12-16T14:24:37.000Z",
+   "callEndTime": "2026-12-16T14:24:45.000Z",
+   "durationSeconds": 8.0,
+   "callState": "abandoned",
+   "callDirection": "inbound",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960088",
+     "userId": null
+    },
+    {
+     "participantId": "p2",
+     "role": "queue",
+     "extension": "support@default",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-16T14:24:37.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 203 (queue support@default)"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:37.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 400 via callcenter (queue support@default)"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:37.000Z",
+     "eventType": "connected",
+     "detail": "answered by 400"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:45.000Z",
+     "eventType": "missed",
+     "detail": "203: ORIGINATOR_CANCEL"
+    },
+    {
+     "eventTime": "2026-12-16T14:24:45.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "FreeSWITCH",
+   "callSource": {
+    "huntNumber": "400",
+    "queueInfo": "support@default",
+    "timeInQueueSeconds": 8.0
+   },
+   "qos": {
+    "mosScore": 4.5
+   },
+   "vendorSpecificFields": {
+    "org.freeswitch.context": "public",
+    "org.freeswitch.hangup_cause": "NORMAL_CLEARING",
+    "org.freeswitch.last_app": "callcenter",
+    "org.freeswitch.sip_hangup_disposition": "recv_bye",
+    "org.freeswitch.legs": 2,
+    "org.freeswitch.answeredBy": "system"
+   }
+  }
+ ]
+}

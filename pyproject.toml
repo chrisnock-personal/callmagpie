@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "callmagpie"
+description = "One-shot call record analyser: give it call records, read the result"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+dynamic = ["version"]
+
+[project.optional-dependencies]
+dev = ["pytest", "jsonschema", "rfc3339-validator", "pyyaml", "referencing"]
+
+[project.scripts]
+callmagpie = "callmagpie.cli:main"
+
+[tool.setuptools]
+packages = ["callmagpie"]
+
+[tool.setuptools.dynamic]
+version = { attr = "callmagpie.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,516 @@
+"""Readers that turn rows of a call-record export into call legs.
+
+Each reader returns a dict ("leg") with the same keys, so the rest of the
+pipeline does not care which phone system wrote the file. Standard library
+only.
+"""
+import csv
+import math
+import re
+from datetime import datetime, timedelta, timezone
+
+# Column order of Asterisk cdr_csv (Master.csv); uniqueid and userfield only
+# when loguniqueid / loguserfield are on.
+ASTERISK_COLUMNS = ("accountcode src dst dcontext clid channel dstchannel lastapp lastdata start "
+                    "answer end duration billsec disposition amaflags uniqueid userfield").split()
+# The "example" template of FreeSWITCH mod_cdr_csv (its default).
+FREESWITCH_COLUMNS = ("caller_id_name caller_id_number destination_number context start_stamp "
+                      "answer_stamp end_stamp duration billsec hangup_cause uuid bleg_uuid accountcode "
+                      "read_codec write_codec").split()
+FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv")
+NO_HEADER = ("asterisk", "freeswitch")
+VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition", "amaflags",
+                 "userfield", "did", "recordingfile", "peeraccount", "sequence",
+                 "context", "hangup_cause", "read_codec", "write_codec", "last_app", "sip_hangup_disposition",
+                 "origCause_value", "destCause_value", "origDeviceName", "destDeviceName", "huntPilotDN",
+                 "lastRedirectDn", "origCallTerminationOnBehalfOf", "destCallTerminationOnBehalfOf")
+DISPOSITIONS = {"ANSWERED", "NO ANSWER", "BUSY", "FAILED", "CONGESTION"}
+STATES = ("ongoing", "ended", "missed", "abandoned")
+DIRECTIONS = ("inbound", "outbound", "internal", "unknown")
+MAP_KEYS = ("callId group start answer end duration talk caller callerName callee agent state "
+            "direction queue queueWait wrapUp mos jitter latency loss").split()
+STATE_WORDS = {
+    "ended": "answered completed connected ended success",
+    "missed": "missed unanswered noanswer no_answer busy failed congestion rejected declined "
+              "cancel cancelled canceled timeout voicemail",
+    "abandoned": "abandoned abandon",
+    "ongoing": "ongoing active inprogress in_progress",
+}
+STATE_WORDS = {w: s for s, words in STATE_WORDS.items() for w in words.split()}
+# ITU-T Q.850 cause values used by CUCM CDRs (and SIP gateways).
+Q850 = {"0": "", "16": "normal clearing", "17": "user busy", "18": "no user responding",
+        "19": "no answer", "21": "call rejected", "31": "normal, unspecified"}
+
+
+# ---------- time and small parsers ----------
+
+def parse_tz(text):
+    """'UTC', 'Z', '+01:00', '-0500' or an IANA name such as 'Europe/London'."""
+    if not text or text.upper() in ("UTC", "Z", "GMT"):
+        return timezone.utc
+    m = re.fullmatch(r"([+-])(\d{1,2}):?(\d{2})", text.strip())
+    if m:
+        d = timedelta(hours=int(m.group(2)), minutes=int(m.group(3)))
+        return timezone(d if m.group(1) == "+" else -d)
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(text)
+    except Exception:
+        raise ValueError(f"unknown time zone {text!r}: use an offset such as +01:00, "
+                         "or install the tzdata package for IANA names") from None
+
+
+def parse_time(value, tz=timezone.utc, fmt=None):
+    """A UTC datetime from ISO 8601, 'YYYY-MM-DD HH:MM:SS', epoch seconds or fmt.
+    Times without an offset are read in tz. Empty, 0 and all-zero dates give None."""
+    value = (value or "").strip()
+    if not value or value == "0" or value.startswith("0000-"):
+        return None
+    if fmt:
+        dt = datetime.strptime(value, fmt)
+    elif re.fullmatch(r"\d{9,11}(\.\d+)?", value):
+        return datetime.fromtimestamp(float(value), timezone.utc)
+    elif re.fullmatch(r"\d{15,17}", value):  # microseconds since the epoch
+        return datetime.fromtimestamp(int(value) / 1e6, timezone.utc)
+    else:
+        v = value[:-1] + "+00:00" if value.endswith("Z") else value
+        v = re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], v, count=1)
+        dt = datetime.fromisoformat(v)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=tz)
+    return dt.astimezone(timezone.utc)
+
+
+def iso(dt):
+    return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def num(value):
+    """A finite number, or None. "nan" and "inf" are not numbers JSON can hold."""
+    try:
+        n = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return n if math.isfinite(n) else None
+
+
+# What the Open CDR schema allows for each quality figure.
+QOS_RANGE = {"mosScore": (1.0, 5.0), "packetLossPercent": (0.0, 100.0)}
+
+
+def usable_quality(n, qos, warn):
+    """Leave out quality figures that cannot be right, and say so."""
+    out = {}
+    for k, v in qos.items():
+        low, high = QOS_RANGE.get(k, (0.0, math.inf))
+        if v is None:
+            continue
+        if low <= v <= high:
+            out[k] = v
+        else:
+            warn(f"row {n}: {k} {v:g} is not possible, left out")
+    return out
+
+
+def parse_clid(clid):
+    """'"Front Desk" <201>' -> ('Front Desk', '201')."""
+    m = re.match(r'\s*"?([^"<]*?)"?\s*<([^>]*)>', clid or "")
+    return (m.group(1).strip(), m.group(2).strip()) if m else ("", (clid or "").strip())
+
+
+def device(channel):
+    """'PJSIP/201-0000001a' -> 'PJSIP/201'; 'Local/201@from-queue-0000000c;1' -> 'Local/201@from-queue'."""
+    return re.sub(r"-[0-9a-fA-F]{6,}(;\d)?$", "", (channel or "").strip())
+
+
+def channel_ext(channel):
+    m = re.match(r"[^/]+/([^@;/]+?)(-[0-9a-fA-F]{6,})?(@|;|$)", (channel or "").strip())
+    return m.group(1) if m else ""
+
+
+# ---------- reading rows ----------
+
+def sniff_delimiter(sample):
+    first = sample.splitlines()[0] if sample else ""
+    return max(",\t;|", key=first.count) if first else ","
+
+
+def read_rows(f, fmt, columns=None, delimiter=None):
+    """Yield (row number, {column: value}). Headerless formats use columns or
+    the format's default order; others read the header row."""
+    text = f.read()
+    rows = csv.reader(text.splitlines(), delimiter=delimiter or sniff_delimiter(text))
+    header = None
+    if fmt in NO_HEADER:
+        header = columns or (FREESWITCH_COLUMNS if fmt == "freeswitch" else None)
+    for n, row in enumerate(rows, 1):
+        if not any(c.strip() for c in row):
+            continue
+        if header is None and fmt == "asterisk":
+            cols = ASTERISK_COLUMNS[:17] if len(row) == 17 else ASTERISK_COLUMNS
+            yield n, dict(zip(cols, row))
+            continue
+        if header is None:
+            header = [c.strip() for c in row]
+            if fmt == "asterisk-db":
+                header = [c.lower() for c in header]
+            continue
+        if fmt == "cucm" and row[0].strip().upper() == "INTEGER":
+            continue  # CUCM's second header row holds data types
+        yield n, dict(zip(header, row))
+
+
+def read_header(text, delimiter=None):
+    """The column names in the first row of text that is not blank."""
+    for row in csv.reader(text.splitlines(), delimiter=delimiter or sniff_delimiter(text)):
+        if any(c.strip() for c in row):
+            return [c.strip() for c in row]
+    return []
+
+
+def new_leg(n, **kw):
+    leg = {"row": n, "id": "", "group": "", "links": [], "parent": "", "start": None, "answer": None, "end": None,
+           "talk": 0.0, "src": "", "srcname": "", "dst": "", "did": "", "context": "", "app": "",
+           "disposition": "", "answered": False, "person": False, "voicemail": False, "bleg": False,
+           "agent": "", "device": "", "caller_device": "", "queue": "", "state": None,
+           "direction": None, "queueWait": None, "wrapUp": None, "qos": {}, "raw": {}}
+    leg.update(kw)
+    return leg
+
+
+def raw_fields(r):
+    return {k: r[k].strip() for k in VENDOR_FIELDS if (r.get(k) or "").strip()}
+
+
+def times(n, start, answer, end, duration, talk, warn):
+    """Fill gaps from durations; None when there is no start."""
+    if start is None:
+        warn(f"row {n}: no start time, skipped")
+        return None
+    end = end or start + timedelta(seconds=duration or 0)
+    if answer is None and talk:
+        answer = end - timedelta(seconds=talk)
+    return start, answer, max(end, start)
+
+
+# ---------- one reader per format ----------
+
+def asterisk_leg(n, r, tz, fmt_time, warn, internal=None):
+    """Asterisk cdr_csv Master.csv, or a CDR table export (FreePBX 'cdr')."""
+    disp = (r.get("disposition") or "").strip().upper()
+    if disp not in DISPOSITIONS:
+        warn(f"row {n}: unknown disposition {disp!r}, treated as not answered")
+    answered = disp == "ANSWERED"
+    bill = num(r.get("billsec")) or 0.0
+    t = times(n, parse_time(r.get("start") or r.get("calldate"), tz, fmt_time),
+              parse_time(r.get("answer"), tz, fmt_time) if answered else None,
+              parse_time(r.get("end"), tz, fmt_time), num(r.get("duration")), bill if answered else 0, warn)
+    if t is None:
+        return None
+    name, number = parse_clid(r.get("clid"))
+    dstch = (r.get("dstchannel") or "").strip()
+    app = (r.get("lastapp") or "").strip()
+    uid = (r.get("uniqueid") or "").strip()
+    src_raw = (r.get("src") or "").strip()
+    cnum = (r.get("cnum") or number).strip()
+    chan = (r.get("channel") or "").strip()
+    chan_ext = channel_ext(chan)
+    context = (r.get("dcontext") or "").strip()
+    # Outbound/internal calls can carry a trunk caller ID in src; prefer the
+    # calling extension (cnum/channel) when it shows the call started inside.
+    internal_origin = context.lower().startswith(("from-internal", "from-inside"))
+    internal_re = internal or re.compile(r"\d{2,5}")
+    if internal_origin:
+        chan_is_local = chan.lower().startswith("local/")
+        chan_is_extension = bool(chan_ext and not chan_is_local and internal_re.fullmatch(chan_ext))
+        # Only use channel extension when it is a real endpoint extension (not trunk/Local).
+        if chan_is_extension:
+            src = chan_ext
+        elif cnum and internal_re.fullmatch(cnum):
+            # Local/trunk channel: cnum is the calling extension when it matches --internal.
+            src = cnum
+        else:
+            src = src_raw or cnum
+    else:
+        src = src_raw or cnum
+    leg = new_leg(
+        n, id=uid, group=(r.get("linkedid") or "").strip() or uid,
+        start=t[0], answer=(t[1] or t[0]) if answered else None, end=t[2], talk=bill if answered else 0.0,
+        src=src, srcname=(r.get("cnam") or name).strip(),
+        dst=(r.get("dst") or "").strip(), did=(r.get("did") or "").strip(),
+        context=context, app=app, disposition=disp, answered=answered,
+        person=answered and bool(dstch) and app.lower() != "voicemail", voicemail=app.lower() == "voicemail",
+        agent=channel_ext(dstch), device=device(dstch), caller_device=device(r.get("channel")),
+        queue=(r.get("lastdata") or "").split(",")[0].strip() if app.lower() == "queue" else "",
+        raw=raw_fields(r))
+    # Keep raw channels for Local/ half-pair joining.
+    leg["channel_raw"] = (r.get("channel") or "").strip()
+    leg["dstchannel_raw"] = dstch
+    # Connected before the phone can have rung: a menu or announcement on the same
+    # channel answered first, and the row does not say when the person did.
+    leg["system_first"] = bool(leg["person"] and app.lower() == "dial" and bill and leg["answer"]
+                               and leg["start"] and leg["answer"] <= leg["start"])
+    return leg
+
+
+QUEUE_EXITS = {"ABANDON": 2, "EXITWITHTIMEOUT": 2, "EXITEMPTY": 2, "EXITWITHKEY": 3}
+
+
+def asterisk_queue_log(f):
+    """Asterisk queue_log (epoch|uniqueid|queue|agent|EVENT|data...) ->
+    {uniqueid: {queue, agent, connect, wait, event}}. CONNECT data1 is the
+    hold time and its timestamp the agent's answer; ABANDON and EXIT* carry
+    the wait as their last field (EXITWITHKEY has the key first)."""
+    calls = {}
+    for line in f.read().splitlines():
+        p = line.strip().split("|")
+        if len(p) < 5 or p[1] in ("", "NONE"):
+            continue
+        ev, data = p[4].upper(), p[5:]
+        c = calls.setdefault(p[1], {"queue": p[2], "agent": "", "connect": None, "wait": None, "event": ""})
+        if ev == "CONNECT":
+            c.update(event=ev, wait=num(data[0]) if data else None, connect=parse_time(p[0]),
+                     agent=channel_ext(p[3]) or p[3], queue=p[2])
+        elif ev in QUEUE_EXITS and not c["connect"]:
+            i = QUEUE_EXITS[ev]
+            c.update(event=ev, wait=num(data[i]) if len(data) > i else None, queue=p[2])
+    return calls
+
+
+def apply_queue_log(legs, calls, warn):
+    """Give Asterisk legs the exact queue wait, agent answer time and queue
+    outcome from queue_log; returns how many calls matched."""
+    found = 0
+    by_id = {}
+    for leg in legs:
+        by_id.setdefault(leg["id"], []).append(leg)
+    for uid, c in calls.items():
+        mine = by_id.get(uid)
+        if not mine or not c["event"]:
+            continue
+        found += 1
+        targets = [leg for leg in mine if leg["queue"]] or mine[:1]
+        for leg in targets:
+            leg["queue"], leg["queueWait"] = c["queue"], c["wait"]
+            leg["raw"]["queueEvent"] = c["event"]
+            if c["event"] == "CONNECT" and leg["answered"] and c["connect"]:
+                answer = min(max(c["connect"], leg["start"]), leg["end"])
+                leg.update(answer=answer, talk=(leg["end"] - answer).total_seconds(),
+                           agent=leg["agent"] or c["agent"], person=True, queueLogMatched=True)
+            elif c["event"] == "ABANDON":
+                leg.update(state="abandoned", person=False)
+            elif c["event"] != "CONNECT":
+                leg.update(state="missed", person=False)
+    if calls and not found:
+        warn("--queue-log gave no queue calls that match these CDRs (needs the uniqueid column)")
+    return found
+
+
+FS_CANCEL = {"ORIGINATOR_CANCEL"}
+FS_BUSY = {"USER_BUSY"}
+
+
+def freeswitch_leg(n, r, tz, fmt_time, warn):
+    """FreeSWITCH mod_cdr_csv (default 'example' template, or --columns with
+    the variable names of your template)."""
+    def ep(name):
+        return parse_time(r.get(name + "_epoch") or r.get(name + "_uepoch") or r.get(name + "_stamp"),
+                          tz, fmt_time)
+    bill = num(r.get("billsec")) or 0.0
+    cause = (r.get("hangup_cause") or "").strip().upper()
+    answer = ep("answer")
+    t = times(n, ep("start"), answer, ep("end"), num(r.get("duration")), bill, warn)
+    if t is None:
+        return None
+    answered = t[1] is not None or bill > 0
+    uid, bleg = (r.get("uuid") or "").strip(), (r.get("bleg_uuid") or "").strip()
+    app = (r.get("last_app") or "").strip()
+    queue = (r.get("cc_queue") or "").strip()
+    joined = parse_time(r.get("cc_queue_joined_epoch"))
+    q_answer = parse_time(r.get("cc_queue_answered_epoch"))
+    q_left = q_answer or parse_time(r.get("cc_queue_canceled_epoch")) or parse_time(
+        r.get("cc_queue_terminated_epoch"))
+    voicemail = app.lower() == "voicemail"
+    parent = (r.get("cc_member_session_uuid") or "").strip()  # agent leg of a mod_callcenter call
+    gave_up = cause in FS_CANCEL or (r.get("sip_hangup_disposition") or "").strip() == "recv_cancel"
+    person = answered and not voicemail and (bool(q_answer) if queue else bool(bleg))
+    mos = num(r.get("rtp_audio_in_mos"))
+    callee = (r.get("callee_id_number") or "").strip()
+    dst = (r.get("destination_number") or "").strip()
+    return new_leg(
+        n, id=uid, group=uid, links=[bleg] if bleg else [], parent=parent if parent != uid else "", start=t[0],
+        answer=(t[1] or t[0]) if answered else None, end=t[2], talk=bill if answered else 0.0,
+        src=(r.get("caller_id_number") or "").strip(), srcname=(r.get("caller_id_name") or "").strip(),
+        dst=dst, context=(r.get("context") or "").strip(), app=app,
+        disposition=cause + (" (caller hung up)" if gave_up and not answered and not parent else ""),
+        answered=answered, person=person, voicemail=voicemail,
+        agent=callee if callee and callee != (r.get("caller_id_number") or "").strip() else (dst if person else ""),
+        queue=queue, queueWait=(q_left - joined).total_seconds() if joined and q_left else None,
+        qos={"mosScore": mos} if mos and 1.0 <= mos <= 5.0 else {}, raw=raw_fields(r))
+
+
+def cucm_leg(n, r, tz, fmt_time, warn):
+    """Cisco Unified CM CDR flat file (header row, then a data-type row).
+    Times are UTC epoch seconds; dateTimeConnect is 0 when nobody answered."""
+    talk = num(r.get("duration")) or 0.0
+    connect = parse_time(r.get("dateTimeConnect"))
+    t = times(n, parse_time(r.get("dateTimeOrigination")), connect,
+              parse_time(r.get("dateTimeDisconnect")), None, None, warn)
+    if t is None:
+        return None
+    cm, cid = (r.get("globalCallID_callManagerId") or "").strip(), (r.get("globalCallID_callId") or "").strip()
+    causes = {(r.get("origCause_value") or "").strip(), (r.get("destCause_value") or "").strip()}
+    answered = connect is not None
+    disp = "answered" if answered else ("user busy" if "17" in causes else "no answer")
+    if not answered and (r.get("origCause_value") or "").strip() == "16":
+        disp += " (caller hung up)"
+    final = (r.get("finalCalledPartyNumber") or "").strip()
+    return new_leg(
+        n, id=(r.get("pkid") or "").strip() or f"{cid}.{n}", group=f"{cm}-{cid}" if cid else "",
+        start=t[0], answer=t[1], end=t[2], talk=talk if answered else 0.0,
+        src=(r.get("callingPartyNumber") or "").strip(),
+        dst=(r.get("originalCalledPartyNumber") or final).strip(), disposition=disp,
+        answered=answered, person=answered, agent=final if answered else "",
+        device=(r.get("destDeviceName") or "").strip(), caller_device=(r.get("origDeviceName") or "").strip(),
+        queue=(r.get("huntPilotDN") or "").strip(), raw=raw_fields(r),
+        cucm_ids={(cm, (r.get(k) or "").strip()) for k in ("origLegCallIdentifier", "destLegIdentifier")})
+
+
+def cucm_quality(f):
+    """CUCM CMR file -> {(callManagerId, callIdentifier): qos dict}. MOS comes
+    from varVQMetrics (MLQKav, else MLQK); loss from packet counts."""
+    out = {}
+    for _, r in read_rows(f, "cucm"):
+        vq = dict(p.split("=", 1) for p in (r.get("varVQMetrics") or "").split(";") if "=" in p)
+        mos = num(vq.get("MLQKav")) or num(vq.get("MLQK"))
+        lost, got = num(r.get("numberPacketsLost")) or 0, num(r.get("numberPacketsReceived")) or 0
+        q = {"mosScore": mos if mos and 1.0 <= mos <= 5.0 else None, "jitterMs": num(r.get("jitter")),
+             "latencyMs": num(r.get("latency")),
+             "packetLossPercent": round(100.0 * lost / (lost + got), 2) if lost >= 0 and lost + got > 0 else None}
+        key = ((r.get("globalCallID_callManagerId") or "").strip(), (r.get("callIdentifier") or "").strip())
+        out[key] = {k: v for k, v in q.items() if v is not None}
+    return out
+
+
+def map_state(value, states):
+    v = (value or "").strip()
+    if v in states:
+        return states[v]
+    key = re.sub(r"[\s-]+", "_", v.lower())
+    return STATE_WORDS.get(key) or STATE_WORDS.get(key.replace("_", ""))
+
+
+def generic_leg(n, r, cmap, states, tz, fmt_time, warn):
+    """Any CSV with a header row, through a column map (see MAP_KEYS)."""
+    def g(k):
+        return (r.get(cmap[k]) or "").strip() if k in cmap else ""
+    start, answer, end = (parse_time(g(k), tz, fmt_time) for k in ("start", "answer", "end"))
+    duration, talk = num(g("duration")), num(g("talk"))
+    if end is None and answer is not None and talk is not None:
+        end = answer + timedelta(seconds=talk)
+    if start is None and end is not None:
+        start = answer or end - timedelta(seconds=duration or 0)
+    t = times(n, start or answer, answer, end, duration, None, warn)
+    if t is None:
+        return None
+    start, answer, end = t
+    state = None
+    if "state" in cmap:
+        state = map_state(g("state"), states)
+        if state is None:
+            warn(f"row {n}: unknown state {g('state')!r}, treated as missed")
+            state = "missed"
+    answered = state == "ended" if state else bool(answer or (talk or 0) > 0)
+    answer_unknown = False
+    talk_unknown = False
+    if answered and answer is None:
+        if talk is not None:
+            answer = end - timedelta(seconds=talk)
+        else:
+            # No answer timestamp and no talk duration: don't invent them.
+            answer = None
+            answer_unknown = True
+            talk_unknown = True
+    if answered and talk is None and not talk_unknown:
+        talk = (end - answer).total_seconds() if answer is not None else 0.0
+    direction = g("direction").lower() or None
+    if direction and direction not in DIRECTIONS:
+        direction = {"in": "inbound", "incoming": "inbound", "out": "outbound",
+                     "outgoing": "outbound"}.get(direction, "unknown")
+    qos = {k: num(g(m)) for k, m in (("mosScore", "mos"), ("jitterMs", "jitter"),
+                                      ("latencyMs", "latency"), ("packetLossPercent", "loss"))}
+    leg = new_leg(
+        n, id=g("callId"), group=g("group") or g("callId"), start=start, answer=answer if answered else None,
+        end=end, talk=talk if (answered and not talk_unknown) else 0.0, src=g("caller"), srcname=g("callerName"), dst=g("callee"),
+        disposition=g("state"), answered=answered, person=answered, agent=g("agent"), queue=g("queue"),
+        state=state, direction=direction, queueWait=num(g("queueWait")), wrapUp=num(g("wrapUp")),
+        qos=usable_quality(n, qos, warn))
+    leg["answer_unknown"] = answer_unknown
+    leg["talk_unknown"] = talk_unknown
+    return leg
+
+
+def _local_base(channel):
+    # Local/201@from-queue-0000000c;1 -> Local/201@from-queue-0000000c
+    m = re.match(r"^(Local/.+);([12])$", (channel or "").strip())
+    return (m.group(1), m.group(2)) if m else (None, None)
+
+
+def merge_asterisk_local_pairs(legs, warn):
+    """Stock Asterisk Master.csv can log the two halves of a Local/ queue member
+    channel as separate rows with different uniqueids. Join ;1/;2 pairs that
+    clearly belong to the same queue leg so one call is not counted twice.
+    When we cannot prove the match, warn and recommend a CDR table export."""
+    candidates = []
+    for leg in legs:
+        for field in ("dstchannel_raw", "channel_raw"):
+            base, side = _local_base(leg.get(field, ""))
+            if base:
+                candidates.append((base, side, leg))
+                break
+    by_base = {}
+    for base, side, leg in candidates:
+        by_base.setdefault(base, []).append((side, leg))
+    used = set()
+    for base, items in by_base.items():
+        sides = {}
+        for side, leg in items:
+            sides.setdefault(side, []).append(leg)
+        ones, twos = sides.get("1", []), sides.get("2", [])
+        for one in ones:
+            matched = False
+            for two in twos:
+                if id(two) in used or one is two:
+                    continue
+                same_target = (one.get("agent") and one.get("agent") == two.get("agent")) or \
+                    (one.get("dst") and one.get("dst") == two.get("dst"))
+                o_start, o_end = one.get("start"), one.get("end")
+                t_start, t_end = two.get("start"), two.get("end")
+                overlap = (o_start is not None and o_end is not None and t_start is not None and t_end is not None
+                           and t_start <= o_end and o_start <= t_end)
+                close = abs((o_start - t_start).total_seconds()) <= 10 if (o_start and t_start) else False
+                if same_target and (overlap or close):
+                    used.add(id(one))
+                    used.add(id(two))
+                    matched = True
+                    # If already same group (e.g. linkedid grouped them), no action needed.
+                    if one.get("group") != two.get("group"):
+                        main, other = (one, two) if one.get("queue") or one.get("app") else (two, one)
+                        other["group"] = main["group"]
+                        other["bleg"] = True
+                        warn(f"joined Local/ queue halves for {base} (different uniqueids); "
+                             f"for certainty export the Asterisk CDR table (asterisk-db) or include linkedid")
+                    break
+        # warn about halves left unpaired (can be double-counted)
+        for side, leg in items:
+            if id(leg) in used or leg.get("bleg"):
+                continue
+            same_group_count = sum(1 for l in legs if l.get("group") == leg.get("group"))
+            has_local = str(leg.get("dstchannel_raw", "")).startswith("Local/") or str(leg.get("channel_raw", "")).startswith("Local/")
+            if same_group_count == 1 and has_local:
+                warn("Local/ queue/channel row has no matching half joined; "
+                     "call may be double-counted. Export the Asterisk CDR table (asterisk-db) or include linkedid.")
+
+
+READERS = {"asterisk": asterisk_leg, "asterisk-db": asterisk_leg, "freeswitch": freeswitch_leg,
+           "cucm": cucm_leg}
