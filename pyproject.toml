@@ -15,9 +15,13 @@ dev = ["pytest", "jsonschema", "rfc3339-validator", "pyyaml", "referencing"]
 
 [project.scripts]
 callmagpie = "callmagpie.cli:main"
+callmagpie-web = "callmagpie.web:main"
 
 [tool.setuptools]
 packages = ["callmagpie"]
+
+[tool.setuptools.package-data]
+callmagpie = ["static/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "callmagpie.__version__" }

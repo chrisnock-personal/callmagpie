@@ -1,0 +1,25 @@
+{
+  "callId": "Ref",
+  "group": "Part of",
+  "start": "Call started",
+  "answer": "Picked up",
+  "end": "Ended",
+  "caller": "From",
+  "callerName": "Caller name",
+  "callee": "To",
+  "agent": "Staff",
+  "state": "Result",
+  "direction": "Way",
+  "queue": "Team",
+  "queueWait": "Held secs",
+  "wrapUp": "Notes secs",
+  "mos": "Score",
+  "jitter": "Jit",
+  "loss": "Lost %",
+  "timeFormat": "%d/%m/%Y %H:%M:%S",
+  "states": {
+    "Talked": "ended",
+    "No pickup": "missed",
+    "Gave up": "abandoned"
+  }
+}

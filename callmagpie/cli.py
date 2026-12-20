@@ -14,7 +14,7 @@ import sys
 
 from . import __version__
 from .callview import describe, render_call
-from .convert import check_columns, convert, validate
+from .convert import check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
 from .readers import FORMATS, MAP_KEYS, NO_HEADER, STATES, map_state, parse_time, parse_tz, read_header, read_rows
 from .report import analyse, dur, mask_text, masker, outcome, party_masker, render
@@ -45,6 +45,10 @@ def read_text(path):
         with open(path, "rb") as f:
             data = f.read()
     where = "the pasted input" if path == "-" else path
+    return decode(data, where)
+
+
+def decode(data, where):
     if data[:4] == b"PK\x03\x04" or data[:4] == b"\xd0\xcf\x11\xe0":
         raise InputError(f"{where} is a spreadsheet or zip file: export it as CSV first")
     try:
@@ -58,8 +62,8 @@ def read_text(path):
 
 def load_map(values):
     """--map map.json or --map key=Column (repeatable). A file may also hold
-    'states' ({value: state}) and 'timeFormat'."""
-    cmap, states, fmt = {}, {}, None
+    'states' ({value: state}), 'timeFormat' and 'queueNumbers' ('600,601')."""
+    cmap, states, fmt, queues = {}, {}, None, ""
     for v in values or []:
         if "=" in v and not v.endswith(".json"):
             k, _, col = v.partition("=")
@@ -75,8 +79,9 @@ def load_map(values):
             raise InputError(f"{v} must be an object of field names and column names, as in examples/generic-map.json")
         states.update(doc.pop("states", {}))
         fmt = doc.pop("timeFormat", fmt)
+        queues = doc.pop("queueNumbers", queues)
         cmap.update(doc)
-    return cmap, states, fmt
+    return cmap, states, fmt, queues
 
 
 def sample_values(rows, column, count=3):
@@ -123,7 +128,7 @@ def read_calls(a):
     if not text.strip():
         return None, None, "", text, {}, {}
     columns = [c.strip() for c in a.columns.split(",")] if a.columns else None
-    cmap, states, time_format = load_map(a.map)
+    cmap, states, time_format, queues = load_map(a.map)
     for pair in (a.states or "").split(","):
         if "=" in pair:
             k, _, v = pair.partition("=")
@@ -154,7 +159,8 @@ def read_calls(a):
     quality = io.StringIO(read_text(a.cmr)) if a.cmr else None
     queue_log = io.StringIO(read_text(a.queue_log)) if a.queue_log else None
     calls = convert(io.StringIO(text), fmt, cmap, states, parse_tz(a.tz), a.time_format or time_format, a.internal,
-                    a.source_id, a.platform, a.vendor_prefix, columns, a.delimiter, a.voicemail, quality, queue_log)
+                    a.source_id, a.platform, a.vendor_prefix, columns, a.delimiter, a.voicemail, quality, queue_log,
+                    {q.strip() for q in (a.queue_numbers or queues).split(",") if q.strip()})
     extra += uneven_rows(text, fmt, columns, a.delimiter)
     if not a.tz:
         extra.append("no --tz given: hours are shown in UTC" if fmt == "cucm" else
@@ -280,6 +286,7 @@ def build_parser():
     g.add_argument("--tz", help="zone of times without an offset, and of the hours shown: Europe/London, -05:00")
     g.add_argument("--map", action="append", help="columns of another CSV: map.json, or field=Column (repeat)")
     g.add_argument("--states", help="outcome words, such as 'Done=ended,No reply=missed'")
+    g.add_argument("--queue-numbers", help="with --map: callee numbers that are the queue itself, not a phone: 600,601")
     g.add_argument("--time-format", help="strptime format, when times are not ISO or epoch")
     g.add_argument("--internal", default=r"\d{2,5}", help="regex for numbers inside the phone system "
                                                           "(default: 2 to 5 digits)")
@@ -348,9 +355,7 @@ def run(a):
         print("note: --preview shows how the columns were matched; check it before you rely on the figures",
               file=sys.stderr)
     if a.open_cdr:
-        page = {"data": records, "pagination": {"page": 1, "pageSize": len(records), "totalPages": 1,
-                                                "totalRecords": len(records)}}
-        write(a.open_cdr, json.dumps(page, indent=2, allow_nan=False) + "\n")
+        write(a.open_cdr, json.dumps(open_cdr(records), indent=2, allow_nan=False) + "\n")
     if a.open_cdr != "-" or a.output:
         write(a.output, result if a.json else "\n".join(printable(x) for x in result.split("\n")))
     return 0

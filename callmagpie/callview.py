@@ -69,6 +69,9 @@ def ring_seconds(p):
 def phones(legs, time_known):
     """One entry per phone tried. A queue can log two rows for the same phone."""
     out = {}
+    # In a column-mapped call, another row that names who answered, or a queue, shows that
+    # each row's callee is the phone that rang.
+    per_phone = any(leg.get("agentNamed") for leg in legs)
     for leg in legs:
         if kind(leg) != "phone":
             continue
@@ -77,7 +80,8 @@ def phones(legs, time_known):
         new = {"number": number, "result": "answered" if leg["person"] else result_words(leg),
                "start": leg["start"], "end": leg["end"], "answer": answer,
                "queued": leg["queueWait"] is not None,
-               "namedOnlyByNumberDialled": not leg["device"] and not leg.get("agentNamed") and number == leg["dst"]}
+               "namedOnlyByNumberDialled": not leg["device"] and number == leg["dst"]
+               and not (leg.get("mapped") and (per_phone or (leg["queue"] and not leg["person"])))}
         old = out.get(number)
         if old is None or (new["result"] == "answered" and old["result"] != "answered"):
             out[number] = new
