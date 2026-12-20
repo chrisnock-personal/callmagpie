@@ -7,6 +7,7 @@ only.
 import csv
 import math
 import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 # Column order of Asterisk cdr_csv (Master.csv); uniqueid and userfield only
@@ -92,6 +93,12 @@ def num(value):
     except (TypeError, ValueError):
         return None
     return n if math.isfinite(n) else None
+
+
+def seconds(value):
+    """A number of seconds, also when written as H:MM:SS."""
+    m = re.fullmatch(r"(\d+):([0-5]\d):([0-5]\d)", str(value).strip())
+    return float(int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])) if m else num(value)
 
 
 # What the Open CDR schema allows for each quality figure.
@@ -405,7 +412,7 @@ def generic_leg(n, r, cmap, states, tz, fmt_time, warn):
     def g(k):
         return (r.get(cmap[k]) or "").strip() if k in cmap else ""
     start, answer, end = (parse_time(g(k), tz, fmt_time) for k in ("start", "answer", "end"))
-    duration, talk = num(g("duration")), num(g("talk"))
+    duration, talk = seconds(g("duration")), seconds(g("talk"))
     if end is None and answer is not None and talk is not None:
         end = answer + timedelta(seconds=talk)
     if start is None and end is not None:
@@ -443,7 +450,7 @@ def generic_leg(n, r, cmap, states, tz, fmt_time, warn):
         n, id=g("callId"), group=g("group") or g("callId"), start=start, answer=answer if answered else None,
         end=end, talk=talk if (answered and not talk_unknown) else 0.0, src=g("caller"), srcname=g("callerName"), dst=g("callee"),
         disposition=g("state"), answered=answered, person=answered, agent=g("agent"), queue=g("queue"),
-        state=state, direction=direction, queueWait=num(g("queueWait")), wrapUp=num(g("wrapUp")),
+        state=state, direction=direction, queueWait=seconds(g("queueWait")), wrapUp=seconds(g("wrapUp")),
         qos=usable_quality(n, qos, warn))
     leg["answer_unknown"] = answer_unknown
     leg["talk_unknown"] = talk_unknown
@@ -473,6 +480,7 @@ def merge_asterisk_local_pairs(legs, warn):
     by_base = {}
     for base, side, leg in candidates:
         by_base.setdefault(base, []).append((side, leg))
+    group_sizes = Counter(leg.get("group") for leg in legs)
     used = set()
     for base, items in by_base.items():
         sides = {}
@@ -498,6 +506,8 @@ def merge_asterisk_local_pairs(legs, warn):
                     # If already same group (e.g. linkedid grouped them), no action needed.
                     if one.get("group") != two.get("group"):
                         main, other = (one, two) if one.get("queue") or one.get("app") else (two, one)
+                        group_sizes[other["group"]] -= 1
+                        group_sizes[main["group"]] += 1
                         other["group"] = main["group"]
                         other["bleg"] = True
                         warn(f"joined Local/ queue halves for {base} (different uniqueids); "
@@ -507,9 +517,8 @@ def merge_asterisk_local_pairs(legs, warn):
         for side, leg in items:
             if id(leg) in used or leg.get("bleg"):
                 continue
-            same_group_count = sum(1 for l in legs if l.get("group") == leg.get("group"))
             has_local = str(leg.get("dstchannel_raw", "")).startswith("Local/") or str(leg.get("channel_raw", "")).startswith("Local/")
-            if same_group_count == 1 and has_local:
+            if group_sizes[leg.get("group")] == 1 and has_local:
                 warn("Local/ queue/channel row has no matching half joined; "
                      "call may be double-counted. Export the Asterisk CDR table (asterisk-db) or include linkedid.")
 

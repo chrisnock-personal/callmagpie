@@ -22,12 +22,12 @@ A one-shot analysis tool: you give it call records, it shows you what they say, 
 
 ## Phases
 
-### 1. Analysis and command line
+### 1. Analysis and command line (done)
 - Asterisk, FreePBX, FreeSWITCH, Cisco UCM and any CSV, from the converters already written for the Phone Call Records Analyser skill.
 - The report for many calls, and the step-by-step view for one call.
 - Open CDR JSON output that passes the published schema.
 
-### 2. Web page
+### 2. Web page (done)
 - The four steps above, on one page, in one container.
 
 ### 3. More formats
@@ -36,7 +36,7 @@ A one-shot analysis tool: you give it call records, it shows you what they say, 
 
 ## Ground rules
 
-- Python standard library for the analysis. The web page may use one small framework.
+- Python standard library for the analysis. The web page uses it too: there are no other packages.
 - Uploads are processed in memory, never written to disk or logged, and never sent anywhere.
 - The web page listens on this computer only by default, as it has no login.
 - Estimates and missing data are always labelled.
@@ -44,5 +44,4 @@ A one-shot analysis tool: you give it call records, it shows you what they say, 
 
 ## Open decisions
 
-1. Name: CallMagpie is a working name.
-2. Licence, if it ever becomes public.
+1. Licence, if it ever becomes public.

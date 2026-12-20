@@ -257,10 +257,11 @@ def check_columns(cmap, header):
 
 def convert(f, fmt="asterisk", cmap=None, states=None, tz=timezone.utc, time_format=None,
             internal=r"\d{2,5}", source_id="", platform=None, prefix=None, columns=None, delimiter=None,
-            voicemail=None, quality=None, queue_log=None):
+            voicemail=None, quality=None, queue_log=None, queue_numbers=()):
     """Read CDR rows from file object f; return Calls(records, warnings, steps).
     voicemail: regex for numbers/devices that are voicemail; quality: CUCM CMR
-    file object; queue_log: Asterisk queue_log file object."""
+    file object; queue_log: Asterisk queue_log file object; queue_numbers: numbers in
+    the callee column of a mapped CSV that are the queue itself, not a phone."""
     warnings = []
     warn = warnings.append
     if fmt not in FORMATS:
@@ -290,6 +291,8 @@ def convert(f, fmt="asterisk", cmap=None, states=None, tz=timezone.utc, time_for
                     leg = READERS[fmt](n, row, tz, time_format, warn)
             else:
                 leg = generic_leg(n, row, cmap, states or {}, tz, time_format, warn)
+                if leg and leg["dst"] in queue_numbers:
+                    leg["mapped"] = False  # the callee is the queue, so no phone is known to have rung
         except (ValueError, OverflowError) as e:
             raise ValueError(f"row {n}: {e}. Is --format {fmt} right for this file? "
                              "(or set --columns / --time-format)") from None
@@ -355,6 +358,12 @@ def convert(f, fmt="asterisk", cmap=None, states=None, tz=timezone.utc, time_for
     if qos and not any("qos" in r for r in records):
         warn("--cmr gave no quality rows that match these CDRs")
     return Calls(records, warnings, steps)
+
+
+def open_cdr(records):
+    """All calls in the shape of one page of the Open CDR API."""
+    return {"data": records, "pagination": {"page": 1, "pageSize": len(records), "totalPages": 1,
+                                            "totalRecords": len(records)}}
 
 
 # ---------- checking records ----------

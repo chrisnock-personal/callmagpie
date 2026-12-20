@@ -2,7 +2,7 @@
 
 A one-shot call record analyser. Give it one call record or a whole export from a phone system, and read the result.
 
-**Status: the command line works.** The web page is next, see [PLAN.md](./PLAN.md).
+**Status: the web page and the command line work.** More phone systems are next, see [PLAN.md](./PLAN.md).
 
 ```text
 call record(s)  --->  match columns, confirm  --->  read the result
@@ -18,12 +18,33 @@ Python 3.10 or newer, nothing else.
 git clone https://github.com/chrisnock-personal/callmagpie.git
 cd callmagpie
 python3 -m venv .venv && .venv/bin/pip install .
-.venv/bin/callmagpie examples/Master.csv --tz Europe/London
+.venv/bin/callmagpie-web        # the web page, at http://localhost:8321
 ```
 
-Without installing: `python3 -m callmagpie FILE` from the project folder. On Windows, named zones such as `Europe/London` also need `pip install tzdata`; offsets such as `+01:00` do not.
+Without installing: `python3 -m callmagpie.web` or `python3 -m callmagpie FILE` from the project folder. On Windows, named zones such as `Europe/London` also need `pip install tzdata`; offsets such as `+01:00` do not.
 
-## Use
+## The web page
+
+1. Add a file of up to 10 MB, or paste records.
+2. Match the columns, if the format is not known. CallMagpie fills in its best guesses and marks the ones to check.
+3. Confirm the first few calls, the time zone and the settings.
+4. Read the result. Click a call to see it step by step.
+
+You can download the report (one page that prints well), the Open CDR JSON and, for your own CSV, the column map to load next time.
+
+In a container:
+
+```sh
+podman build -t callmagpie .
+podman run --rm --read-only -p 127.0.0.1:8321:8321 callmagpie
+```
+
+- **There is no login**, so the page listens on this computer only. Keep the `127.0.0.1:` in the container command. Opened under another name, the page refuses to answer; `--allow-host NAME` adds one.
+- **Nothing is kept on the server.** The browser holds the file and sends it again for each step. The server reads it in memory, and writes nothing to disk or to a log.
+- **Text in a file is shown as text**, never run as page code.
+- **Near the limit**, a step takes up to about 10 s and 0.7 GB of memory (76,000 rows). Files are read one at a time.
+
+## The command line
 
 ```sh
 callmagpie Master.csv --tz Europe/London                       # many calls: the report
@@ -57,7 +78,7 @@ A file is recognised only when its contents fully match. If not, CallMagpie says
 callmagpie examples/generic-export.csv --map examples/generic-map.json --tz -05:00 --preview
 ```
 
-The map says which column holds which field; [`examples/generic-map.json`](./examples/generic-map.json) shows one. Single fields also work: `--map start=Started --map caller=From`. `--preview` shows each match with sample values, how outcome words are read, the columns that are not used, and the first few calls. Check it before you rely on the figures.
+The map says which column holds which field; [`examples/generic-map.json`](./examples/generic-map.json) shows one. A map saved from the web page works too. Single fields also work: `--map start=Started --map caller=From`. `--preview` shows each match with sample values, how outcome words are read, the columns that are not used, and the first few calls. Check it before you rely on the figures.
 
 ## What to know about the result
 
@@ -66,7 +87,7 @@ The map says which column holds which field; [`examples/generic-map.json`](./exa
 - **Masking** (`--mask`) hides all but the last 3 digits of outside numbers, and outside callers' names. Extensions and staff names stay visible. Numbers of 2 to 5 digits count as inside; change that with `--internal`. Open CDR output holds full numbers, so it cannot be combined with `--mask`.
 - **Files** are written only where you name one with `-o` or `--open-cdr`, never over an input file. An existing output file is replaced.
 - **Exit codes:** 0 result shown, 1 no calls found, 2 bad input or option.
-- The whole file is read into memory. A 31 MB file with 218,100 calls took 24 s and 1.5 GB of memory, so a web upload limit has to allow for that.
+- The whole file is read into memory. A 31 MB file with 218,100 calls took 24 s and 1.5 GB of memory. The command line has no size limit.
 
 ## Development
 
