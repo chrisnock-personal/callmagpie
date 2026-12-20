@@ -1,0 +1,6 @@
+Call ID,Started,Answered,Ended,From,To,Agent,Result,Direction,Queue,Queue secs,Wrap secs,MOS,Jitter ms,Loss %
+C-1001,03/02/2026 09:00:00 AM,03/02/2026 09:00:12 AM,03/02/2026 09:06:12 AM,+12025550101,+12025550100,agent-07,Completed,Inbound,Support,12,30,4.2,3,0.1
+C-1002,03/02/2026 09:10:00 AM,,03/02/2026 09:10:45 AM,+12025550102,+12025550100,,Caller Abandoned,Inbound,Support,45,,,,
+C-1003,03/02/2026 10:30:00 AM,03/02/2026 10:30:09 AM,03/02/2026 10:34:09 AM,agent-07,+12025550188,agent-07,Completed,Outbound,,,,4.0,5,0.3
+C-1004,03/02/2026 11:00:00 AM,,03/02/2026 11:00:30 AM,+12025550103,+12025550100,,No Answer,Inbound,,,,,,
+C-1005,03/02/2026 01:00:00 PM,03/02/2026 01:00:04 PM,03/02/2026 01:02:04 PM,agent-07,agent-12,agent-12,Completed,Internal,,,,2.8,41,4.5

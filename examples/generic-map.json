@@ -1,0 +1,19 @@
+{
+  "callId": "Call ID",
+  "start": "Started",
+  "answer": "Answered",
+  "end": "Ended",
+  "caller": "From",
+  "callee": "To",
+  "agent": "Agent",
+  "state": "Result",
+  "direction": "Direction",
+  "queue": "Queue",
+  "queueWait": "Queue secs",
+  "wrapUp": "Wrap secs",
+  "mos": "MOS",
+  "jitter": "Jitter ms",
+  "loss": "Loss %",
+  "timeFormat": "%m/%d/%Y %I:%M:%S %p",
+  "states": {"Completed": "ended", "Caller Abandoned": "abandoned", "No Answer": "missed"}
+}

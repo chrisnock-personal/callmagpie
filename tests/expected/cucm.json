@@ -1,0 +1,438 @@
+{
+ "report": {
+  "records": 5,
+  "timezone": "UTC",
+  "notes": [
+   "no MOS in these records: the source did not export call quality",
+   "queue wait for 2 calls is estimated from CDR leg times, not from a queue log"
+  ],
+  "period": {
+   "first": "2026-07-14T08:05+00:00",
+   "last": "2026-07-14T11:00+00:00"
+  },
+  "byDirection": {
+   "inbound": {
+    "answered": 1,
+    "total": 3,
+    "abandoned": 1,
+    "missed": 1
+   },
+   "internal": {
+    "missed": 1,
+    "total": 1
+   },
+   "outbound": {
+    "answered": 1,
+    "total": 1
+   }
+  },
+  "inbound": {
+   "total": 3,
+   "answered": 1,
+   "missed": 1,
+   "abandoned": 1,
+   "systemOnly": 0,
+   "answerRatePercent": 33.3
+  },
+  "timeToAnswer": {
+   "count": 1,
+   "mean": 15.0,
+   "median": 15.0,
+   "p90": 15.0,
+   "max": 15.0,
+   "total": 15.0,
+   "withinSlaPercent": 100.0,
+   "slaSeconds": 20.0
+  },
+  "queueWait": {
+   "answered": {
+    "count": 1,
+    "mean": 15.0,
+    "median": 15.0,
+    "p90": 15.0,
+    "max": 15.0,
+    "total": 15.0
+   },
+   "abandoned": {
+    "count": 1,
+    "mean": 40.0,
+    "median": 40.0,
+    "p90": 40.0,
+    "max": 40.0,
+    "total": 40.0
+   },
+   "estimatedFromCdr": 2
+  },
+  "talkTime": {
+   "count": 2,
+   "mean": 330.0,
+   "median": 330.0,
+   "p90": 360.0,
+   "max": 360.0,
+   "total": 660.0
+  },
+  "busiestHours": [
+   {
+    "hour": "08:00",
+    "calls": 2,
+    "notAnswered": 1
+   },
+   {
+    "hour": "09:00",
+    "calls": 1,
+    "notAnswered": 1
+   }
+  ],
+  "busiestDays": [
+   {
+    "day": "Tue",
+    "calls": 3
+   }
+  ],
+  "topCallers": [
+   {
+    "caller": "01632960011",
+    "calls": 1,
+    "answered": 1,
+    "notAnswered": 0
+   },
+   {
+    "caller": "01632960022",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 1
+   },
+   {
+    "caller": "01632960033",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 1
+   }
+  ],
+  "topAnswerers": [
+   {
+    "who": "2001",
+    "calls": 2,
+    "talkSeconds": 660.0
+   }
+  ],
+  "quality": {
+   "withMos": 0,
+   "withoutMos": 5,
+   "threshold": 3.5,
+   "belowThreshold": 0,
+   "worst": []
+  },
+  "averageDurations": {
+   "queueWaitSeconds": 27.5,
+   "talkSeconds": 330.0,
+   "totalCallSeconds": 156.6
+  }
+ },
+ "text": "5 calls, 2026-07-14T08:05+00:00 to 2026-07-14T11:00+00:00 (UTC)\n  inbound: 3 (answered 1, missed 1, abandoned 1)\n  internal: 1 (missed 1)\n  outbound: 1 (answered 1)\nInbound answer rate: 33.3% (1 of 3; not answered 2: missed 1, abandoned 1; IVR/announcement only 0)\nTime to answer, inbound (1 calls): median 15s, mean 15s, p90 15s, max 15s; 100.0% within 20s\nQueue wait (estimated), answered (1 calls): median 15s, mean 15s, p90 15s, max 15s\nQueue wait (estimated), abandoned (1 calls): median 40s, mean 40s, p90 40s, max 40s\nTalk time (2 calls): median 5m30s, mean 5m30s, p90 6m00s, max 6m00s; total 11m00s\nBusiest hours, inbound: 08:00 2 (1 not answered) | 09:00 1 (1 not answered)\nHours with most calls not answered, inbound: 09:00 1 of 1 (100%) | 08:00 1 of 2 (50%)\nBusiest days, inbound: Tue 3\nTop inbound callers:\n  01632960011: 1 calls, 0 not answered\n  01632960022: 1 calls, 1 not answered\n  01632960033: 1 calls, 1 not answered\nWho handled most answered calls:\n  2001: 2 calls, 11m00s talk\nNote: no MOS in these records: the source did not export call quality\nNote: queue wait for 2 calls is estimated from CDR leg times, not from a queue log\n",
+ "records": [
+  {
+   "callId": "1-1001",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "00000000-0000-4000-8000-00000000c001"
+   ],
+   "interactionStartTime": "2026-07-14T08:05:00.000Z",
+   "callStartTime": "2026-07-14T08:05:15.000Z",
+   "callEndTime": "2026-07-14T08:11:15.000Z",
+   "durationSeconds": 360.0,
+   "callState": "ended",
+   "callDirection": "inbound",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960011",
+     "userId": null,
+     "deviceId": "SIPTrunk-PSTN"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "2001",
+     "userId": "2001",
+     "deviceId": "SEP0200C0A80011",
+     "group": "4000"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-07-14T08:05:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to SEP0200C0A80011 (queue 4000)"
+    },
+    {
+     "eventTime": "2026-07-14T08:05:15.000Z",
+     "eventType": "connected",
+     "detail": "answered by SEP0200C0A80011"
+    },
+    {
+     "eventTime": "2026-07-14T08:11:15.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Cisco UCM",
+   "callSource": {
+    "huntNumber": "4000",
+    "queueInfo": "4000",
+    "timeInQueueSeconds": 15.0
+   },
+   "vendorSpecificFields": {
+    "com.cisco.ucm.origCause_value": "16",
+    "com.cisco.ucm.destCause_value": "0",
+    "com.cisco.ucm.origDeviceName": "SIPTrunk-PSTN",
+    "com.cisco.ucm.destDeviceName": "SEP0200C0A80011",
+    "com.cisco.ucm.huntPilotDN": "4000",
+    "com.cisco.ucm.lastRedirectDn": "4000",
+    "com.cisco.ucm.legs": 1,
+    "com.cisco.ucm.answeredBy": "person",
+    "com.cisco.ucm.queueWaitEstimated": true
+   }
+  },
+  {
+   "callId": "1-1002",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "00000000-0000-4000-8000-00000000c002"
+   ],
+   "interactionStartTime": "2026-07-14T08:20:00.000Z",
+   "callStartTime": "2026-07-14T08:20:40.000Z",
+   "callEndTime": "2026-07-14T08:20:40.000Z",
+   "durationSeconds": 0.0,
+   "callState": "abandoned",
+   "callDirection": "inbound",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960022",
+     "userId": null,
+     "deviceId": "SIPTrunk-PSTN"
+    },
+    {
+     "participantId": "p2",
+     "role": "queue",
+     "extension": "4000",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-07-14T08:20:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 4000 (queue 4000)"
+    },
+    {
+     "eventTime": "2026-07-14T08:20:40.000Z",
+     "eventType": "missed",
+     "detail": "4000: no answer (caller hung up)"
+    },
+    {
+     "eventTime": "2026-07-14T08:20:40.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Cisco UCM",
+   "callSource": {
+    "huntNumber": "4000",
+    "queueInfo": "4000",
+    "timeInQueueSeconds": 40.0
+   },
+   "vendorSpecificFields": {
+    "com.cisco.ucm.origCause_value": "16",
+    "com.cisco.ucm.destCause_value": "0",
+    "com.cisco.ucm.origDeviceName": "SIPTrunk-PSTN",
+    "com.cisco.ucm.huntPilotDN": "4000",
+    "com.cisco.ucm.legs": 1,
+    "com.cisco.ucm.answeredBy": "none",
+    "com.cisco.ucm.queueWaitEstimated": true
+   }
+  },
+  {
+   "callId": "1-1003",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "00000000-0000-4000-8000-00000000c003"
+   ],
+   "interactionStartTime": "2026-07-14T09:00:00.000Z",
+   "callStartTime": "2026-07-14T09:00:20.000Z",
+   "callEndTime": "2026-07-14T09:01:00.000Z",
+   "durationSeconds": 40.0,
+   "callState": "missed",
+   "callDirection": "inbound",
+   "callType": "voicemail",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "01632960033",
+     "userId": null,
+     "deviceId": "SIPTrunk-PSTN"
+    },
+    {
+     "participantId": "p2",
+     "role": "voicemail",
+     "extension": "2002",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-07-14T09:00:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to CiscoUM1-VI1"
+    },
+    {
+     "eventTime": "2026-07-14T09:00:20.000Z",
+     "eventType": "connected",
+     "detail": "answered by CiscoUM1-VI1"
+    },
+    {
+     "eventTime": "2026-07-14T09:01:00.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Cisco UCM",
+   "callSource": {
+    "huntNumber": "2002"
+   },
+   "vendorSpecificFields": {
+    "com.cisco.ucm.origCause_value": "16",
+    "com.cisco.ucm.destCause_value": "0",
+    "com.cisco.ucm.origDeviceName": "SIPTrunk-PSTN",
+    "com.cisco.ucm.destDeviceName": "CiscoUM1-VI1",
+    "com.cisco.ucm.lastRedirectDn": "2002",
+    "com.cisco.ucm.legs": 1,
+    "com.cisco.ucm.answeredBy": "system"
+   }
+  },
+  {
+   "callId": "1-1004",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "00000000-0000-4000-8000-00000000c004"
+   ],
+   "interactionStartTime": "2026-07-14T10:00:00.000Z",
+   "callStartTime": "2026-07-14T10:00:07.000Z",
+   "callEndTime": "2026-07-14T10:05:07.000Z",
+   "durationSeconds": 300.0,
+   "callState": "ended",
+   "callDirection": "outbound",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "2001",
+     "userId": "2001",
+     "deviceId": "SEP0200C0A80011"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "901632960044",
+     "userId": null,
+     "deviceId": "SIPTrunk-PSTN"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-07-14T10:00:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to SIPTrunk-PSTN"
+    },
+    {
+     "eventTime": "2026-07-14T10:00:07.000Z",
+     "eventType": "connected",
+     "detail": "answered by SIPTrunk-PSTN"
+    },
+    {
+     "eventTime": "2026-07-14T10:05:07.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Cisco UCM",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "com.cisco.ucm.origCause_value": "16",
+    "com.cisco.ucm.destCause_value": "0",
+    "com.cisco.ucm.origDeviceName": "SEP0200C0A80011",
+    "com.cisco.ucm.destDeviceName": "SIPTrunk-PSTN",
+    "com.cisco.ucm.legs": 1,
+    "com.cisco.ucm.answeredBy": "person"
+   }
+  },
+  {
+   "callId": "1-1005",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "00000000-0000-4000-8000-00000000c005"
+   ],
+   "interactionStartTime": "2026-07-14T11:00:00.000Z",
+   "callStartTime": "2026-07-14T11:00:01.000Z",
+   "callEndTime": "2026-07-14T11:00:01.000Z",
+   "durationSeconds": 0.0,
+   "callState": "missed",
+   "callDirection": "internal",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "2002",
+     "userId": "2002",
+     "deviceId": "SEP0200C0A80012"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "2001",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-07-14T11:00:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to SEP0200C0A80011"
+    },
+    {
+     "eventTime": "2026-07-14T11:00:01.000Z",
+     "eventType": "missed",
+     "detail": "SEP0200C0A80011: user busy"
+    },
+    {
+     "eventTime": "2026-07-14T11:00:01.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Cisco UCM",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "com.cisco.ucm.origCause_value": "0",
+    "com.cisco.ucm.destCause_value": "17",
+    "com.cisco.ucm.origDeviceName": "SEP0200C0A80012",
+    "com.cisco.ucm.destDeviceName": "SEP0200C0A80011",
+    "com.cisco.ucm.legs": 1,
+    "com.cisco.ucm.answeredBy": "none"
+   }
+  }
+ ]
+}

@@ -1,0 +1,442 @@
+{
+ "report": {
+  "records": 5,
+  "timezone": "UTC-05:00",
+  "notes": [],
+  "period": {
+   "first": "2026-03-02T09:00-05:00",
+   "last": "2026-03-02T13:00-05:00"
+  },
+  "byDirection": {
+   "inbound": {
+    "answered": 1,
+    "total": 3,
+    "abandoned": 1,
+    "missed": 1
+   },
+   "internal": {
+    "answered": 1,
+    "total": 1
+   },
+   "outbound": {
+    "answered": 1,
+    "total": 1
+   }
+  },
+  "inbound": {
+   "total": 3,
+   "answered": 1,
+   "missed": 1,
+   "abandoned": 1,
+   "systemOnly": 0,
+   "answerRatePercent": 33.3
+  },
+  "timeToAnswer": {
+   "count": 1,
+   "mean": 12.0,
+   "median": 12.0,
+   "p90": 12.0,
+   "max": 12.0,
+   "total": 12.0,
+   "withinSlaPercent": 100.0,
+   "slaSeconds": 20.0
+  },
+  "queueWait": {
+   "answered": {
+    "count": 1,
+    "mean": 12.0,
+    "median": 12.0,
+    "p90": 12.0,
+    "max": 12.0,
+    "total": 12.0
+   },
+   "abandoned": {
+    "count": 1,
+    "mean": 45.0,
+    "median": 45.0,
+    "p90": 45.0,
+    "max": 45.0,
+    "total": 45.0
+   },
+   "estimatedFromCdr": 0
+  },
+  "talkTime": {
+   "count": 3,
+   "mean": 240.0,
+   "median": 240.0,
+   "p90": 360.0,
+   "max": 360.0,
+   "total": 720.0
+  },
+  "handleTime": {
+   "count": 1,
+   "mean": 390.0,
+   "median": 390.0,
+   "p90": 390.0,
+   "max": 390.0,
+   "total": 390.0
+  },
+  "busiestHours": [
+   {
+    "hour": "09:00",
+    "calls": 2,
+    "notAnswered": 1
+   },
+   {
+    "hour": "11:00",
+    "calls": 1,
+    "notAnswered": 1
+   }
+  ],
+  "busiestDays": [
+   {
+    "day": "Mon",
+    "calls": 3
+   }
+  ],
+  "topCallers": [
+   {
+    "caller": "+12025550101",
+    "calls": 1,
+    "answered": 1,
+    "notAnswered": 0
+   },
+   {
+    "caller": "+12025550102",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 1
+   },
+   {
+    "caller": "+12025550103",
+    "calls": 1,
+    "answered": 0,
+    "notAnswered": 1
+   }
+  ],
+  "topAnswerers": [
+   {
+    "who": "agent-07",
+    "calls": 2,
+    "talkSeconds": 600.0
+   },
+   {
+    "who": "agent-12",
+    "calls": 1,
+    "talkSeconds": 120.0
+   }
+  ],
+  "quality": {
+   "withMos": 3,
+   "withoutMos": 2,
+   "threshold": 3.5,
+   "belowThreshold": 1,
+   "worst": [
+    {
+     "callId": "C-1005",
+     "mos": 2.8,
+     "start": "2026-03-02T18:00:00.000Z",
+     "jitterMs": 41.0,
+     "packetLossPercent": 4.5
+    },
+    {
+     "callId": "C-1003",
+     "mos": 4.0,
+     "start": "2026-03-02T15:30:00.000Z",
+     "jitterMs": 5.0,
+     "packetLossPercent": 0.3
+    },
+    {
+     "callId": "C-1001",
+     "mos": 4.2,
+     "start": "2026-03-02T14:00:00.000Z",
+     "jitterMs": 3.0,
+     "packetLossPercent": 0.1
+    }
+   ]
+  },
+  "averageDurations": {
+   "queueWaitSeconds": 28.5,
+   "talkSeconds": 240.0,
+   "totalCallSeconds": 170.0
+  }
+ },
+ "text": "5 calls, 2026-03-02T09:00-05:00 to 2026-03-02T13:00-05:00 (UTC-05:00)\n  inbound: 3 (answered 1, missed 1, abandoned 1)\n  internal: 1 (answered 1)\n  outbound: 1 (answered 1)\nInbound answer rate: 33.3% (1 of 3; not answered 2: missed 1, abandoned 1; IVR/announcement only 0)\nTime to answer, inbound (1 calls): median 12s, mean 12s, p90 12s, max 12s; 100.0% within 20s\nQueue wait, answered (1 calls): median 12s, mean 12s, p90 12s, max 12s\nQueue wait, abandoned (1 calls): median 45s, mean 45s, p90 45s, max 45s\nTalk time (3 calls): median 4m00s, mean 4m00s, p90 6m00s, max 6m00s; total 12m00s\nHandle time (talk + wrap-up) (1 calls): median 6m30s, mean 6m30s, p90 6m30s, max 6m30s\nBusiest hours, inbound: 09:00 2 (1 not answered) | 11:00 1 (1 not answered)\nHours with most calls not answered, inbound: 11:00 1 of 1 (100%) | 09:00 1 of 2 (50%)\nBusiest days, inbound: Mon 3\nTop inbound callers:\n  +12025550101: 1 calls, 0 not answered\n  +12025550102: 1 calls, 1 not answered\n  +12025550103: 1 calls, 1 not answered\nWho handled most answered calls:\n  agent-07: 2 calls, 10m00s talk\n  agent-12: 1 calls, 2m00s talk\nCall quality: 1 of 3 calls with MOS below 3.5; worst:\n  MOS 2.8  C-1005  2026-03-02T18:00:00.000Z  (jitterMs 41.0, packetLossPercent 4.5)\n  MOS 4.0  C-1003  2026-03-02T15:30:00.000Z  (jitterMs 5.0, packetLossPercent 0.3)\n  MOS 4.2  C-1001  2026-03-02T14:00:00.000Z  (jitterMs 3.0, packetLossPercent 0.1)\n",
+ "records": [
+  {
+   "callId": "C-1001",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-03-02T14:00:00.000Z",
+   "callStartTime": "2026-03-02T14:00:12.000Z",
+   "callEndTime": "2026-03-02T14:06:12.000Z",
+   "durationSeconds": 360.0,
+   "callState": "ended",
+   "callDirection": "inbound",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "+12025550101",
+     "userId": null
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "agent-07",
+     "userId": "agent-07",
+     "group": "Support"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-03-02T14:00:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to +12025550100 (queue Support)"
+    },
+    {
+     "eventTime": "2026-03-02T14:00:12.000Z",
+     "eventType": "connected",
+     "detail": "answered by +12025550100"
+    },
+    {
+     "eventTime": "2026-03-02T14:06:12.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "callSource": {
+    "huntNumber": "+12025550100",
+    "queueInfo": "Support",
+    "timeInQueueSeconds": 12.0
+   },
+   "wrapUpInfo": {
+    "wrapUpDurationSeconds": 30.0
+   },
+   "interactionEndTime": "2026-03-02T14:06:42.000Z",
+   "qos": {
+    "mosScore": 4.2,
+    "jitterMs": 3.0,
+    "packetLossPercent": 0.1
+   },
+   "vendorSpecificFields": {
+    "local.import.legs": 1,
+    "local.import.answeredBy": "person"
+   }
+  },
+  {
+   "callId": "C-1002",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-03-02T14:10:00.000Z",
+   "callStartTime": "2026-03-02T14:10:45.000Z",
+   "callEndTime": "2026-03-02T14:10:45.000Z",
+   "durationSeconds": 0.0,
+   "callState": "abandoned",
+   "callDirection": "inbound",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "+12025550102",
+     "userId": null
+    },
+    {
+     "participantId": "p2",
+     "role": "queue",
+     "extension": "Support",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-03-02T14:10:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to +12025550100 (queue Support)"
+    },
+    {
+     "eventTime": "2026-03-02T14:10:45.000Z",
+     "eventType": "missed",
+     "detail": "+12025550100: Caller Abandoned"
+    },
+    {
+     "eventTime": "2026-03-02T14:10:45.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "callSource": {
+    "huntNumber": "+12025550100",
+    "queueInfo": "Support",
+    "timeInQueueSeconds": 45.0
+   },
+   "vendorSpecificFields": {
+    "local.import.legs": 1,
+    "local.import.answeredBy": "none"
+   }
+  },
+  {
+   "callId": "C-1003",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-03-02T15:30:00.000Z",
+   "callStartTime": "2026-03-02T15:30:09.000Z",
+   "callEndTime": "2026-03-02T15:34:09.000Z",
+   "durationSeconds": 240.0,
+   "callState": "ended",
+   "callDirection": "outbound",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "agent-07",
+     "userId": "agent-07"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "+12025550188",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-03-02T15:30:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to +12025550188"
+    },
+    {
+     "eventTime": "2026-03-02T15:30:09.000Z",
+     "eventType": "connected",
+     "detail": "answered by +12025550188"
+    },
+    {
+     "eventTime": "2026-03-02T15:34:09.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "callSource": null,
+   "qos": {
+    "mosScore": 4.0,
+    "jitterMs": 5.0,
+    "packetLossPercent": 0.3
+   },
+   "vendorSpecificFields": {
+    "local.import.legs": 1,
+    "local.import.answeredBy": "person"
+   }
+  },
+  {
+   "callId": "C-1004",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-03-02T16:00:00.000Z",
+   "callStartTime": "2026-03-02T16:00:30.000Z",
+   "callEndTime": "2026-03-02T16:00:30.000Z",
+   "durationSeconds": 0.0,
+   "callState": "missed",
+   "callDirection": "inbound",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "+12025550103",
+     "userId": null
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "+12025550100",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-03-02T16:00:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to +12025550100"
+    },
+    {
+     "eventTime": "2026-03-02T16:00:30.000Z",
+     "eventType": "missed",
+     "detail": "+12025550100: No Answer"
+    },
+    {
+     "eventTime": "2026-03-02T16:00:30.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "callSource": {
+    "huntNumber": "+12025550100"
+   },
+   "vendorSpecificFields": {
+    "local.import.legs": 1,
+    "local.import.answeredBy": "none"
+   }
+  },
+  {
+   "callId": "C-1005",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-03-02T18:00:00.000Z",
+   "callStartTime": "2026-03-02T18:00:04.000Z",
+   "callEndTime": "2026-03-02T18:02:04.000Z",
+   "durationSeconds": 120.0,
+   "callState": "ended",
+   "callDirection": "internal",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "agent-07",
+     "userId": "agent-07"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "agent-12",
+     "userId": "agent-12"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-03-02T18:00:00.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to agent-12"
+    },
+    {
+     "eventTime": "2026-03-02T18:00:04.000Z",
+     "eventType": "connected",
+     "detail": "answered by agent-12"
+    },
+    {
+     "eventTime": "2026-03-02T18:02:04.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "callSource": null,
+   "qos": {
+    "mosScore": 2.8,
+    "jitterMs": 41.0,
+    "packetLossPercent": 4.5
+   },
+   "vendorSpecificFields": {
+    "local.import.legs": 1,
+    "local.import.answeredBy": "person"
+   }
+  }
+ ]
+}

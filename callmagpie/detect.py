@@ -1,0 +1,105 @@
+"""Recognise which phone system wrote an export, from its contents only.
+
+A format is named only when the file matches it fully. Anything less gives
+format None and the reason, so the caller can ask instead of guessing.
+"""
+import csv
+import re
+from itertools import islice
+from typing import NamedTuple, Optional
+
+from .readers import (ASTERISK_COLUMNS, DISPOSITIONS, FREESWITCH_COLUMNS, parse_time,
+                      sniff_delimiter)
+
+NAMES = {"asterisk": "Asterisk Master.csv", "asterisk-db": "Asterisk CDR table (FreePBX)",
+         "freeswitch": "FreeSWITCH mod_cdr_csv", "cucm": "Cisco Unified CM CDR",
+         "csv": "a CSV file, with your column map"}
+SAMPLE_ROWS = 50
+UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+UNIQUEID = re.compile(r"(.+-)?\d{9,11}\.\d+")
+CAUSE = re.compile(r"[A-Z][A-Z0-9]*(_[A-Z0-9]+)+|NONE")
+ASTERISK_DB = {"calldate", "src", "dst", "duration", "billsec", "disposition", "uniqueid"}
+CUCM = {"globalCallID_callId", "globalCallID_callManagerId", "dateTimeOrigination",
+        "dateTimeConnect", "dateTimeDisconnect", "callingPartyNumber"}
+
+
+class Guess(NamedTuple):
+    format: Optional[str]
+    reason: str
+    advised: bool = False  # the reason already says what to do
+
+
+def first_rows(text, delimiter=None, limit=SAMPLE_ROWS):
+    rows = csv.reader(text.splitlines(), delimiter=delimiter or sniff_delimiter(text))
+    return list(islice(([c.strip() for c in r] for r in rows if any(c.strip() for c in r)), limit))
+
+
+def is_time(value):
+    try:
+        return parse_time(value) is not None
+    except (ValueError, OverflowError):
+        return False
+
+
+def is_count(value):
+    return re.fullmatch(r"\d+", value) is not None
+
+
+def asterisk_row(r):
+    """None when the row is a default cdr_csv row, else what is wrong with it."""
+    if not 16 <= len(r) <= 18:
+        return "field count"
+    c = dict(zip(ASTERISK_COLUMNS, r))
+    if c["disposition"].upper() not in DISPOSITIONS or not is_time(c["start"]) \
+            or not (is_count(c["duration"]) and is_count(c["billsec"])):
+        return "field order"
+    if not UNIQUEID.fullmatch(c.get("uniqueid", "")):
+        return "uniqueid"
+    return None
+
+
+def freeswitch_row(r):
+    if len(r) != len(FREESWITCH_COLUMNS):
+        return False
+    c = dict(zip(FREESWITCH_COLUMNS, r))
+    return bool(is_time(c["start_stamp"]) and is_time(c["end_stamp"]) and CAUSE.fullmatch(c["hangup_cause"])
+                and UUID.fullmatch(c["uuid"]) and is_count(c["duration"]) and is_count(c["billsec"])
+                and (not c["bleg_uuid"] or UUID.fullmatch(c["bleg_uuid"])))
+
+
+def detect(text, delimiter=None, columns=None):
+    """Guess(format or None, reason)."""
+    if columns:
+        if "hangup_cause" in columns:
+            return Guess("freeswitch", "--columns names FreeSWITCH fields")
+        if "disposition" in columns:
+            return Guess("asterisk", "--columns names Asterisk fields")
+        return Guess(None, "--columns does not show which phone system wrote the file")
+    if text.lstrip()[:1] in ("{", "["):
+        return Guess(None, "this looks like JSON, and CallMagpie reads text tables (CSV) only", True)
+    rows = first_rows(text, delimiter)
+    header = rows[0] if rows else []
+    if ASTERISK_DB <= {c.lower() for c in header}:
+        return Guess("asterisk-db", "its header has calldate, disposition and uniqueid")
+    if CUCM <= set(header):
+        return Guess("cucm", "its header has the Cisco globalCallID and dateTime columns")
+    if "varVQMetrics" in header or {"callIdentifier", "numberPacketsLost"} <= set(header):
+        return Guess(None, "this is a Cisco call-quality (CMR) file: give the CDR file, and add this one with --cmr", True)
+    faults = [asterisk_row(r) for r in rows]
+    if rows and not any(faults):
+        return Guess("asterisk", "every row checked has Asterisk's default fields")
+    if rows and all(freeswitch_row(r) for r in rows):
+        return Guess("freeswitch", "every row checked has FreeSWITCH's default fields")
+    # Not a full match. Say what it resembles, but leave the choice to the reader.
+    if rows and set(faults) <= {None, "uniqueid"}:
+        return Guess(None, "it resembles Asterisk's Master.csv, but some rows have no uniqueid, so the rows of one "
+                           "call cannot be joined. Use --format asterisk to read it anyway", True)
+    some_asterisk = None in faults
+    some_freeswitch = any(freeswitch_row(r) for r in rows)
+    if some_asterisk or some_freeswitch:
+        like = "Asterisk's Master.csv" if some_asterisk else "FreeSWITCH's mod_cdr_csv"
+        bad = next(i for i, r in enumerate(rows, 1) if (asterisk_row(r) if some_asterisk else not freeswitch_row(r)))
+        return Guess(None, f"some rows look like {like}, but row {bad} does not")
+    if header and any(UUID.fullmatch(c) for c in header) and any(CAUSE.fullmatch(c) for c in header):
+        return Guess(None, "it resembles FreeSWITCH with a custom template. Give its field order with --columns", True)
+    return Guess(None, "it does not match a format CallMagpie knows")

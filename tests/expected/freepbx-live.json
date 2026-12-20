@@ -1,0 +1,1054 @@
+{
+ "report": {
+  "records": 12,
+  "timezone": "UTC+01:00",
+  "notes": [
+   "no MOS in these records: the source did not export call quality",
+   "2 answered queue calls have no queue wait in the source (for Asterisk, add the queue log with --queue-log)",
+   "3 answered calls have no person-answer time in the source; they were left out of time-to-answer and SLA; any talk time shown for them may include ringing",
+   "1 answered calls have no person talk time in the source (for example, a menu answered first); they were left out of talk and handle time",
+   "queue wait for 1 calls is estimated from CDR leg times, not from a queue log"
+  ],
+  "period": {
+   "first": "2026-12-20T09:06+01:00",
+   "last": "2026-12-20T09:22+01:00"
+  },
+  "byDirection": {
+   "internal": {
+    "answered": 5,
+    "total": 12,
+    "missed": 5,
+    "abandoned": 1,
+    "system": 1
+   }
+  },
+  "queueWait": {
+   "answered": null,
+   "abandoned": {
+    "count": 1,
+    "mean": 8.0,
+    "median": 8.0,
+    "p90": 8.0,
+    "max": 8.0,
+    "total": 8.0
+   },
+   "estimatedFromCdr": 1
+  },
+  "talkTime": {
+   "count": 4,
+   "mean": 10.5,
+   "median": 8.0,
+   "p90": 21.0,
+   "max": 21.0,
+   "total": 42.0
+  },
+  "busiestHours": [],
+  "busiestDays": [],
+  "topCallers": [],
+  "topAnswerers": [
+   {
+    "who": "211",
+    "calls": 2,
+    "talkSeconds": 16.0
+   },
+   {
+    "who": "212",
+    "calls": 2,
+    "talkSeconds": 21.0
+   },
+   {
+    "who": "220",
+    "calls": 1,
+    "talkSeconds": 5.0
+   }
+  ],
+  "quality": {
+   "withMos": 0,
+   "withoutMos": 12,
+   "threshold": 3.5,
+   "belowThreshold": 0,
+   "worst": []
+  },
+  "averageDurations": {
+   "queueWaitSeconds": 8.0,
+   "talkSeconds": 10.5,
+   "totalCallSeconds": 18.7
+  }
+ },
+ "text": "12 calls, 2026-12-20T09:06+01:00 to 2026-12-20T09:22+01:00 (UTC+01:00)\n  internal: 12 (answered 5, system 1, missed 5, abandoned 1)\nQueue wait (estimated), answered: no data\nQueue wait (estimated), abandoned (1 calls): median 8s, mean 8s, p90 8s, max 8s\nTalk time (4 calls): median 8s, mean 10s, p90 21s, max 21s; total 42s\nWho handled most answered calls:\n  211: 2 calls, 16s talk\n  212: 2 calls, 21s talk\n  220: 1 calls, 5s talk\nNote: no MOS in these records: the source did not export call quality\nNote: 2 answered queue calls have no queue wait in the source (for Asterisk, add the queue log with --queue-log)\nNote: 3 answered calls have no person-answer time in the source; they were left out of time-to-answer and SLA; any talk time shown for them may include ringing\nNote: 1 answered calls have no person talk time in the source (for example, a menu answered first); they were left out of talk and handle time\nNote: queue wait for 1 calls is estimated from CDR leg times, not from a queue log\n",
+ "records": [
+  {
+   "callId": "1797757580.134",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:06:20.000Z",
+   "callStartTime": "2026-12-20T08:06:26.000Z",
+   "callEndTime": "2026-12-20T08:06:31.000Z",
+   "durationSeconds": 5.0,
+   "callState": "ended",
+   "callDirection": "internal",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "211",
+     "userId": "211",
+     "deviceId": "PJSIP/211"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:06:20.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/211 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:20.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/212 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:20.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/213 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:25.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/212: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:25.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/213: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:26.000Z",
+     "eventType": "connected",
+     "detail": "answered by PJSIP/211"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:31.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-internal",
+    "org.asterisk.lastapp": "Dial",
+    "org.asterisk.lastdata": "PJSIP/211/sip:211-0x564399eef390@192.0.2.10:58914&PJSIP/212/sip:212-0x55",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "103",
+    "org.asterisk.legs": 3,
+    "org.asterisk.answeredBy": "person"
+   }
+  },
+  {
+   "callId": "1797757597.141",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:06:37.000Z",
+   "callStartTime": "2026-12-20T08:06:57.000Z",
+   "callEndTime": "2026-12-20T08:06:57.000Z",
+   "durationSeconds": 0.0,
+   "callState": "missed",
+   "callDirection": "internal",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "600",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:06:37.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/211 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:37.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/212 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:37.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/213 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:57.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/211: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:57.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/212: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:57.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/213: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:06:57.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-internal",
+    "org.asterisk.lastapp": "Dial",
+    "org.asterisk.lastdata": "PJSIP/211/sip:211-0x564399eef390@192.0.2.10:58914&PJSIP/212/sip:212-0x55",
+    "org.asterisk.disposition": "NO ANSWER",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "109",
+    "org.asterisk.legs": 3,
+    "org.asterisk.answeredBy": "none"
+   }
+  },
+  {
+   "callId": "1797757628.148",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "1797757628.150",
+    "1797757628.152",
+    "1797757628.154"
+   ],
+   "interactionStartTime": "2026-12-20T08:07:08.000Z",
+   "callStartTime": "2026-12-20T08:07:08.000Z",
+   "callEndTime": "2026-12-20T08:07:19.000Z",
+   "durationSeconds": 11.0,
+   "callState": "ended",
+   "callDirection": "internal",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "211",
+     "userId": "211",
+     "deviceId": "Local/211@from-queue",
+     "group": "400"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:07:08.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/211@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:08.000Z",
+     "eventType": "connected",
+     "detail": "answered by Local/211@from-queue"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:08.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/213@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:08.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/212@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:08.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/211 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:08.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/213 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:08.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/212 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:13.000Z",
+     "eventType": "missed",
+     "detail": "Local/213@from-queue: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:13.000Z",
+     "eventType": "missed",
+     "detail": "Local/212@from-queue: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:13.000Z",
+     "eventType": "connected",
+     "detail": "answered by PJSIP/211"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:13.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/213: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:13.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/212: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:19.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": {
+    "queueInfo": "400"
+   },
+   "answerTimeUnknown": true,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-internal",
+    "org.asterisk.lastapp": "Queue",
+    "org.asterisk.lastdata": "400,t,,,120,,,,,",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "116",
+    "org.asterisk.legs": 6,
+    "org.asterisk.answeredBy": "person",
+    "org.asterisk.answerTimeUnknown": true
+   }
+  },
+  {
+   "callId": "1797757645.164",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "1797757645.166",
+    "1797757645.168",
+    "1797757645.170"
+   ],
+   "interactionStartTime": "2026-12-20T08:07:25.000Z",
+   "callStartTime": "2026-12-20T08:07:25.000Z",
+   "callEndTime": "2026-12-20T08:07:46.000Z",
+   "durationSeconds": 21.0,
+   "callState": "ended",
+   "callDirection": "internal",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "212",
+     "userId": "212",
+     "deviceId": "Local/212@from-queue",
+     "group": "400"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:07:25.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/211@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:25.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/213@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:25.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/212@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:25.000Z",
+     "eventType": "connected",
+     "detail": "answered by Local/212@from-queue"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:25.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/211 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:25.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/213 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:25.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/212 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:43.000Z",
+     "eventType": "missed",
+     "detail": "Local/211@from-queue: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:43.000Z",
+     "eventType": "missed",
+     "detail": "Local/213@from-queue: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:43.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/211: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:43.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/213: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:43.000Z",
+     "eventType": "connected",
+     "detail": "answered by PJSIP/212"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:46.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": {
+    "queueInfo": "400"
+   },
+   "answerTimeUnknown": true,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-internal",
+    "org.asterisk.lastapp": "Queue",
+    "org.asterisk.lastdata": "400,t,,,120,,,,,",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "136",
+    "org.asterisk.legs": 6,
+    "org.asterisk.answeredBy": "person",
+    "org.asterisk.answerTimeUnknown": true
+   }
+  },
+  {
+   "callId": "1797757673.180",
+   "parentCallId": null,
+   "relatedCallIds": [
+    "1797757673.182",
+    "1797757673.184",
+    "1797757673.186"
+   ],
+   "interactionStartTime": "2026-12-20T08:07:53.000Z",
+   "callStartTime": "2026-12-20T08:08:01.000Z",
+   "callEndTime": "2026-12-20T08:08:01.000Z",
+   "durationSeconds": 0.0,
+   "callState": "abandoned",
+   "callDirection": "internal",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "queue",
+     "extension": "400",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:07:53.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/211@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:53.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/213@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:53.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to Local/212@from-queue via Queue (queue 400)"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:53.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/211 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:53.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/213 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:07:53.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/212 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:08:00.000Z",
+     "eventType": "missed",
+     "detail": "Local/213@from-queue: BUSY"
+    },
+    {
+     "eventTime": "2026-12-20T08:08:00.000Z",
+     "eventType": "missed",
+     "detail": "Local/212@from-queue: BUSY"
+    },
+    {
+     "eventTime": "2026-12-20T08:08:00.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/211: BUSY"
+    },
+    {
+     "eventTime": "2026-12-20T08:08:00.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/213: BUSY"
+    },
+    {
+     "eventTime": "2026-12-20T08:08:00.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/212: BUSY"
+    },
+    {
+     "eventTime": "2026-12-20T08:08:01.000Z",
+     "eventType": "missed",
+     "detail": "Local/211@from-queue: BUSY"
+    },
+    {
+     "eventTime": "2026-12-20T08:08:01.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": {
+    "queueInfo": "400",
+    "timeInQueueSeconds": 8.0
+   },
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-internal",
+    "org.asterisk.lastapp": "Queue",
+    "org.asterisk.lastdata": "400,t,,,120,,,,,",
+    "org.asterisk.disposition": "BUSY",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "140",
+    "org.asterisk.legs": 6,
+    "org.asterisk.answeredBy": "none",
+    "org.asterisk.queueWaitEstimated": true
+   }
+  },
+  {
+   "callId": "1797758393.196",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:19:53.000Z",
+   "callStartTime": "2026-12-20T08:19:53.000Z",
+   "callEndTime": "2026-12-20T08:20:11.000Z",
+   "durationSeconds": 18.0,
+   "callState": "ended",
+   "callDirection": "internal",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "212",
+     "userId": "212",
+     "deviceId": "PJSIP/212"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:19:53.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/212 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:19:53.000Z",
+     "eventType": "connected",
+     "detail": "answered by PJSIP/212 (answer time unknown)"
+    },
+    {
+     "eventTime": "2026-12-20T08:20:11.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "answerTimeUnknown": true,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "ext-local",
+    "org.asterisk.lastapp": "Dial",
+    "org.asterisk.lastdata": "PJSIP/212/sip:212-0x562640f38390@192.0.2.10:52047,,HhTtrb(func-apply-siphe",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "155",
+    "org.asterisk.legs": 1,
+    "org.asterisk.answeredBy": "person",
+    "org.asterisk.answerTimeUnknown": true,
+    "org.asterisk.menuAnsweredFirst": true,
+    "org.asterisk.talkTimeUnknown": true
+   }
+  },
+  {
+   "callId": "1797758416.199",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:20:16.000Z",
+   "callStartTime": "2026-12-20T08:20:16.000Z",
+   "callEndTime": "2026-12-20T08:20:23.000Z",
+   "durationSeconds": 7.0,
+   "callState": "ended",
+   "callDirection": "internal",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "ivr",
+     "extension": "s",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:20:16.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to s via BackGround"
+    },
+    {
+     "eventTime": "2026-12-20T08:20:16.000Z",
+     "eventType": "connected",
+     "detail": "answered by s"
+    },
+    {
+     "eventTime": "2026-12-20T08:20:23.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "ivr-1",
+    "org.asterisk.lastapp": "BackGround",
+    "org.asterisk.lastdata": "custom/ivr_menu",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "157",
+    "org.asterisk.legs": 1,
+    "org.asterisk.answeredBy": "system"
+   }
+  },
+  {
+   "callId": "1797758428.201",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:20:28.000Z",
+   "callStartTime": "2026-12-20T08:20:44.000Z",
+   "callEndTime": "2026-12-20T08:20:44.000Z",
+   "durationSeconds": 0.0,
+   "callState": "missed",
+   "callDirection": "internal",
+   "callType": "unknown",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "212",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:20:28.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/212 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:20:44.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/212: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:20:44.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "ext-local",
+    "org.asterisk.lastapp": "Dial",
+    "org.asterisk.lastdata": "PJSIP/212/sip:212-0x562640f38390@192.0.2.10:52047,,HhTtrb(func-apply-siphe",
+    "org.asterisk.disposition": "NO ANSWER",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "158",
+    "org.asterisk.legs": 1,
+    "org.asterisk.answeredBy": "none"
+   }
+  },
+  {
+   "callId": "1797758449.204",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:20:49.000Z",
+   "callStartTime": "2026-12-20T08:20:54.000Z",
+   "callEndTime": "2026-12-20T08:20:59.000Z",
+   "durationSeconds": 5.0,
+   "callState": "ended",
+   "callDirection": "internal",
+   "callType": "peer_to_peer",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "callee",
+     "extension": "220",
+     "userId": "220",
+     "deviceId": "PJSIP/220"
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:20:49.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/220 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:20:54.000Z",
+     "eventType": "connected",
+     "detail": "answered by PJSIP/220"
+    },
+    {
+     "eventTime": "2026-12-20T08:20:59.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-internal",
+    "org.asterisk.lastapp": "Dial",
+    "org.asterisk.lastdata": "PJSIP/220/sip:220-0x560f6b9bb390@192.0.2.10:51958,15,HhTtrb(func-apply-sip",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "160",
+    "org.asterisk.legs": 1,
+    "org.asterisk.answeredBy": "person"
+   }
+  },
+  {
+   "callId": "1797758465.207",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:21:05.000Z",
+   "callStartTime": "2026-12-20T08:21:20.000Z",
+   "callEndTime": "2026-12-20T08:21:45.000Z",
+   "durationSeconds": 25.0,
+   "callState": "missed",
+   "callDirection": "internal",
+   "callType": "voicemail",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "voicemail",
+     "extension": "220",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:21:05.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/220 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:21:20.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/220: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:21:20.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 220 via VoiceMail"
+    },
+    {
+     "eventTime": "2026-12-20T08:21:20.000Z",
+     "eventType": "connected",
+     "detail": "answered by 220"
+    },
+    {
+     "eventTime": "2026-12-20T08:21:45.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-internal",
+    "org.asterisk.lastapp": "VoiceMail",
+    "org.asterisk.lastdata": "220@default,u",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "164",
+    "org.asterisk.legs": 2,
+    "org.asterisk.answeredBy": "system"
+   }
+  },
+  {
+   "callId": "1797758510.211",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:21:50.000Z",
+   "callStartTime": "2026-12-20T08:22:05.000Z",
+   "callEndTime": "2026-12-20T08:22:08.000Z",
+   "durationSeconds": 3.0,
+   "callState": "missed",
+   "callDirection": "internal",
+   "callType": "voicemail",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "voicemail",
+     "extension": "220",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:21:50.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/220 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:22:05.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/220: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:22:05.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 220 via VoiceMail"
+    },
+    {
+     "eventTime": "2026-12-20T08:22:05.000Z",
+     "eventType": "connected",
+     "detail": "answered by 220"
+    },
+    {
+     "eventTime": "2026-12-20T08:22:08.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-internal",
+    "org.asterisk.lastapp": "VoiceMail",
+    "org.asterisk.lastdata": "220@default,u",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "167",
+    "org.asterisk.legs": 2,
+    "org.asterisk.answeredBy": "system"
+   }
+  },
+  {
+   "callId": "1797758533.215",
+   "parentCallId": null,
+   "relatedCallIds": [],
+   "interactionStartTime": "2026-12-20T08:22:13.000Z",
+   "callStartTime": "2026-12-20T08:22:37.000Z",
+   "callEndTime": "2026-12-20T08:22:57.000Z",
+   "durationSeconds": 20.0,
+   "callState": "missed",
+   "callDirection": "internal",
+   "callType": "voicemail",
+   "mediaType": "voice",
+   "participants": [
+    {
+     "participantId": "p1",
+     "role": "caller",
+     "extension": "214",
+     "userId": "214",
+     "displayName": "Phone 4",
+     "deviceId": "PJSIP/214"
+    },
+    {
+     "participantId": "p2",
+     "role": "voicemail",
+     "extension": "220",
+     "userId": null
+    }
+   ],
+   "events": [
+    {
+     "eventTime": "2026-12-20T08:22:13.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to PJSIP/220 via Dial"
+    },
+    {
+     "eventTime": "2026-12-20T08:22:37.000Z",
+     "eventType": "missed",
+     "detail": "PJSIP/220: NO ANSWER"
+    },
+    {
+     "eventTime": "2026-12-20T08:22:37.000Z",
+     "eventType": "ringing",
+     "participantId": "p1",
+     "detail": "to 220 via VoiceMail"
+    },
+    {
+     "eventTime": "2026-12-20T08:22:37.000Z",
+     "eventType": "connected",
+     "detail": "answered by 220"
+    },
+    {
+     "eventTime": "2026-12-20T08:22:57.000Z",
+     "eventType": "disconnected"
+    }
+   ],
+   "sourcePlatformType": "Asterisk",
+   "callSource": null,
+   "vendorSpecificFields": {
+    "org.asterisk.dcontext": "from-did-direct",
+    "org.asterisk.lastapp": "VoiceMail",
+    "org.asterisk.lastdata": "220@default,u",
+    "org.asterisk.disposition": "ANSWERED",
+    "org.asterisk.amaflags": "3",
+    "org.asterisk.sequence": "170",
+    "org.asterisk.legs": 2,
+    "org.asterisk.answeredBy": "system"
+   }
+  }
+ ]
+}
