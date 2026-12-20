@@ -192,6 +192,10 @@ def build_record(legs, opt):
     vendor.update({f"{p}.legs": len(legs), f"{p}.answeredBy": by})
     if wait is not None and not exact:
         vendor[f"{p}.queueWaitEstimated"] = True
+    # The column map names the agent who answered. Without this mark a record cannot tell that
+    # apart from a callee that only shows the number dialled.
+    if person and person.get("agentNamed"):
+        vendor[f"{p}.agentNamed"] = True
     # Open CDR has no field for "answer time unknown", so the mark goes here. callStartTime
     # stays the best known time, for ordering; reports must not read it as a person's answer.
     if answer_unknown:

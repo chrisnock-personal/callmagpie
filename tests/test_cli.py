@@ -308,3 +308,60 @@ def test_no_network_module_is_imported():
     for path in pathlib.Path(ROOT, "callmagpie").glob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert not [m for m in ("import socket", "import urllib", "import http", "import ssl", "sqlite3") if m in text]
+
+
+# ---------- a column map: who answered, and a phone in a queue that rang unanswered ----------
+
+HEADER = "G,S,A,E,F,T,Who,R,Q\n"
+MAPPED = ["--map", "group=G", "--map", "start=S", "--map", "answer=A", "--map", "end=E",
+          "--map", "caller=F", "--map", "callee=T", "--map", "agent=Who", "--map", "state=R",
+          "--map", "queue=Q", "--states", "Yes=ended,No=missed", "--tz", "UTC"]
+
+
+def test_agent_named_in_the_export_is_not_called_unnamed(file, run):
+    text = HEADER + "1,2026-12-01 10:00:00,2026-12-01 10:00:05,2026-12-01 10:01:00,+441632960001,201,201,Yes,Reception\n"
+    code, out, _ = run(file(text, "named.csv"), *MAPPED)
+    assert code == 0
+    assert "Who answered  201\n" in out
+    assert "the number dialled" not in out and "names the number dialled" not in out
+
+
+def test_unnamed_answer_on_the_dialled_number_still_says_so(file, run):
+    text = HEADER + "1,2026-12-01 10:00:00,2026-12-01 10:00:05,2026-12-01 10:01:00,+441632960001,201,,Yes,Reception\n"
+    code, out, _ = run(file(text, "unnamed.csv"), *MAPPED)
+    assert code == 0
+    assert "(the number dialled; the export does not name the person or phone)" in out
+    assert "the export names the number dialled" in out
+
+
+def test_report_does_not_note_named_agents_as_dialled_only(file, run):
+    text = HEADER + ("1,2026-12-01 10:00:00,2026-12-01 10:00:05,2026-12-01 10:01:00,+441632960001,201,201,Yes,Reception\n"
+                     "2,2026-12-01 11:00:00,2026-12-01 11:00:05,2026-12-01 11:01:00,+441632960002,201,201,Yes,Reception\n")
+    code, out, _ = run(file(text, "named-many.csv"), *MAPPED)
+    assert code == 0 and "2 calls" in out
+    assert "name only the number dialled" not in out
+
+
+def test_phone_in_a_queue_that_rang_unanswered_is_shown(file, run):
+    text = HEADER + ("1,2026-12-01 10:00:00,,2026-12-01 10:00:15,+441632960001,202,,No,Reception\n"
+                     "1,2026-12-01 10:00:15,2026-12-01 10:00:19,2026-12-01 10:01:00,+441632960001,203,203,Yes,Reception\n")
+    code, out, _ = run(file(text, "queue-rang.csv"), *MAPPED)
+    assert code == 0
+    assert "What rang     202: not answered (15s)\n              203: answered after 4s\n" in out
+    assert "Who answered  203\n" in out
+
+
+def test_abandoned_queue_row_does_not_claim_a_phone_rang(file, run):
+    text = HEADER + "1,2026-12-01 10:00:00,,2026-12-01 10:00:20,+441632960001,+441632960100,,Abandoned,Reception\n"
+    code, out, _ = run(file(text, "abandoned.csv"), *MAPPED)
+    assert code == 0
+    assert "What rang     not in the export\n" in out
+    assert "abandoned in a queue" in out
+
+
+def test_queue_wait_is_not_shown_as_ringing_time(file, run):
+    text = "G,S,A,E,F,T,Who,R,Q,W\n1,2026-12-01 10:00:00,,2026-12-01 10:00:30,+441632960001,202,,No,Reception,12\n"
+    code, out, _ = run(file(text, "queue-wait.csv"), *MAPPED, "--map", "queueWait=W")
+    assert code == 0
+    assert "What rang     202: not answered\n" in out
+    assert "Waiting in the queue" in out and "12s" in out

@@ -127,7 +127,8 @@ def analyse(records, tz, sla=20.0, mos_threshold=3.5, top=10, mask=False, intern
                 answer_times.append((t_conn - t0).total_seconds())
             who = party(r, ("callee", "transfer_target")) if direction != "outbound" else party(r, ("caller",))
             key = who.get("userId") or who.get("extension")
-            if direction == "inbound" and key == (r.get("callSource") or {}).get("huntNumber"):
+            named = any(k.endswith(".agentNamed") for k in r.get("vendorSpecificFields") or {})
+            if direction == "inbound" and not named and key == (r.get("callSource") or {}).get("huntNumber"):
                 dialled_only += 1
             if key:
                 agents[key]["calls"] += 1

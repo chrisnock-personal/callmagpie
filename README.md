@@ -66,7 +66,7 @@ The map says which column holds which field; [`examples/generic-map.json`](./exa
 - **Masking** (`--mask`) hides all but the last 3 digits of outside numbers, and outside callers' names. Extensions and staff names stay visible. Numbers of 2 to 5 digits count as inside; change that with `--internal`. Open CDR output holds full numbers, so it cannot be combined with `--mask`.
 - **Files** are written only where you name one with `-o` or `--open-cdr`, never over an input file. An existing output file is replaced.
 - **Exit codes:** 0 result shown, 1 no calls found, 2 bad input or option.
-- The whole file is read into memory.
+- The whole file is read into memory. A 31 MB file with 218,100 calls took 24 s and 1.5 GB of memory, so a web upload limit has to allow for that.
 
 ## Development
 

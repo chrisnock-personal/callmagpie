@@ -447,6 +447,8 @@ def generic_leg(n, r, cmap, states, tz, fmt_time, warn):
         qos=usable_quality(n, qos, warn))
     leg["answer_unknown"] = answer_unknown
     leg["talk_unknown"] = talk_unknown
+    leg["mapped"] = True  # a row from a column map: its callee is a phone, not a queue name
+    leg["agentNamed"] = bool(g("agent"))  # the export itself says who answered
     return leg
 
 

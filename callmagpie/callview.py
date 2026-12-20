@@ -46,10 +46,24 @@ def kind(leg):
     if leg["app"].lower() == "hangup":
         return None
     if leg["queue"] and not leg["agent"] and not leg["device"]:
+        # A column-mapped row that is not abandoned, with a callee, is a phone that rang
+        # from the queue and was not answered.
+        if leg.get("mapped") and leg["state"] == "missed" and leg["dst"] and leg["dst"] != leg["queue"]:
+            return "phone"
         return "queue"
     if leg["answered"] and not leg["queue"]:
         return "menu"
     return "phone"
+
+
+def ring_seconds(p):
+    """How long a phone rang. A phone that rang from a queue and was not answered has no
+    ringing time: its row also holds the queue wait, which is not ringing."""
+    if p["result"] == "answered":
+        return None if p["answer"] is None else (p["answer"] - p["start"]).total_seconds()
+    if p.get("queued"):
+        return None
+    return (p["end"] - p["start"]).total_seconds()
 
 
 def phones(legs, time_known):
@@ -62,7 +76,8 @@ def phones(legs, time_known):
         answer = leg["answer"] if leg["person"] and time_known else None
         new = {"number": number, "result": "answered" if leg["person"] else result_words(leg),
                "start": leg["start"], "end": leg["end"], "answer": answer,
-               "namedOnlyByNumberDialled": not leg["device"] and number == leg["dst"]}
+               "queued": leg["queueWait"] is not None,
+               "namedOnlyByNumberDialled": not leg["device"] and not leg.get("agentNamed") and number == leg["dst"]}
         old = out.get(number)
         if old is None or (new["result"] == "answered" and old["result"] != "answered"):
             out[number] = new
@@ -202,7 +217,7 @@ def describe(rec, legs, tz, mask=False, internal=r"\d{2,5}", mos_threshold=3.5):
     answered_by = None
     if res == "answered":
         answered_by = hide(callee.get("extension"))
-        if inbound and not callee.get("deviceId") and callee.get("extension") == dialled:
+        if inbound and not callee.get("deviceId") and callee.get("extension") == dialled and not flag(rec, "agentNamed"):
             answered_by += " (the number dialled; the export does not name the person or phone)"
     elif voicemail:
         answered_by = "nobody; voicemail took the call"
@@ -215,8 +230,7 @@ def describe(rec, legs, tz, mask=False, internal=r"\d{2,5}", mos_threshold=3.5):
         "caller": {"number": hide_caller(number), "name": name or None}, "dialled": hide(dialled) if dialled else None,
         "queue": mask_text(source["queueInfo"], mask, internal) if source.get("queueInfo") else None,
         "rang": [{"number": hide(p["number"]), "result": p["result"],
-                  "seconds": ((p["answer"] or p["end"]) - p["start"]).total_seconds()
-                  if p["result"] != "answered" or p["answer"] is not None else None} for p in rang],
+                  "seconds": ring_seconds(p)} for p in rang],
         "answeredBy": answered_by,
         "steps": [{"time": iso(t) if t else None,
                    "local": t.astimezone(tz).strftime("%H:%M:%S") if t else None,
