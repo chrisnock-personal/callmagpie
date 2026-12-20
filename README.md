@@ -40,6 +40,12 @@ podman run --rm --read-only -p 127.0.0.1:8321:8321 callmagpie
 ```
 
 - **There is no login**, so the page listens on this computer only. Keep the `127.0.0.1:` in the container command. Opened under another name, the page refuses to answer; `--allow-host NAME` adds one.
+- **On another machine in your own network**, publish the port to the network and name the address you open it by, then open the port in that machine's firewall. Anyone who can reach it can use it, so only do this on a network you trust:
+
+  ```sh
+  podman run -d --read-only -p 8321:8321 callmagpie python -m callmagpie.web --host 0.0.0.0 --allow-host 192.0.2.10
+  sudo firewall-cmd --permanent --add-port=8321/tcp && sudo firewall-cmd --reload   # Fedora
+  ```
 - **Nothing is kept on the server.** The browser holds the file and sends it again for each step. The server reads it in memory, and writes nothing to disk or to a log.
 - **Text in a file is shown as text**, never run as page code.
 - **Near the limit**, a step takes up to about 10 s and 0.7 GB of memory (76,000 rows). Files are read one at a time.
