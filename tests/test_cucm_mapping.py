@@ -8,6 +8,7 @@ import pytest
 
 from callmagpie.callview import describe
 from callmagpie.convert import convert
+from callmagpie.readers import cucm_device_kind
 
 SAMPLE = Path(__file__).resolve().parent.parent / "examples" / "cucm-mapping.csv"
 
@@ -113,3 +114,21 @@ def test_forward_is_said_on_screen(calls):
 def test_call_detail_record_type_2_is_skipped_with_a_warning(calls):
     assert not any(r["callId"] == "1-2010" for r in calls.records)
     assert any("cdrRecordType 2" in w for w in calls.warnings)
+
+
+def test_conference_bridge_is_not_a_trunk_so_no_direction_is_given(calls):
+    rec = record(calls, 2011)
+    assert rec["callDirection"] == "unknown"  # phone to a conference bridge: not outbound
+    assert parts(rec)["caller"]["extension"] == "5001"
+    assert parts(rec)["callee"]["extension"] == "5009"  # the number dialled, not a media resource
+
+
+@pytest.mark.parametrize("name, kind", [
+    ("SEPAAAA00000001", "phone"), ("ATA0123456789AB", "phone"), ("SPA0011223344AA", "phone"),
+    ("CSFtest.user", "phone"), ("TCTAAAA00000001", "phone"),
+    ("CFB_2", "media"), ("MTP_2", "media"), ("MOH_1", "media"), ("ANN_1", "media"),
+    ("CTIRP-Pilot", "media"), ("CiscoUM1-VI1", "voicemail"),
+    ("SPATrunk", "trunk"), ("TABLE-GW", "trunk"), ("SIPTrunk-PSTN", "trunk"), ("SEP12", "trunk"),
+])
+def test_device_names_are_classified_by_shape(name, kind):
+    assert cucm_device_kind(name) == kind

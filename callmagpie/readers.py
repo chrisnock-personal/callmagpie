@@ -359,9 +359,12 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
         qos={"mosScore": mos} if mos and 1.0 <= mos <= 5.0 else {}, raw=raw_fields(r))
 
 
-# CUCM device names: phones (SEP = Cisco IP phone, CSF = Jabber, TCT/BOT/TAB = Cisco
-# mobile and tablet clients, SPA/ATA = third-party phones) and voicemail (Unity Connection).
-CUCM_PHONE = re.compile(r"(?i)^(SEP|CSF|TCT|BOT|TAB|SPA|ATA)[0-9A-Za-z]")
+# CUCM device names. Phones use the model prefix and the MAC address (SEP + 12 hex digits for
+# Cisco IP phones, the same shape for ATA, SPA, TCT, BOT and TAB clients); Jabber (CSF) names
+# follow the user's login. Media resources (conference bridges, MTPs, transcoders, music on
+# hold, annunciators) and CTI ports and route points are not phones and not trunks.
+CUCM_PHONE = re.compile(r"(?i)^((SEP|ATA|SPA|TCT|BOT|TAB)[0-9A-F]{12}|CSF[A-Za-z0-9._-]+)$")
+CUCM_MEDIA = re.compile(r"(?i)^((CFB|MTP|TRS|XCODE|MOH|ANN)[_-]\d+|CTI(RP|Port)[A-Za-z0-9_.-]*)$")
 CUCM_VOICEMAIL = re.compile(r"(?i)^(CiscoUM|CiscoUnity|UnityConnection|CUC)")
 CUCM_SPLIT = "393216"  # origCause_value / destCause_value when a transfer or conference splits the call
 
@@ -372,11 +375,16 @@ def cucm_device_kind(name):
         return ""
     if CUCM_VOICEMAIL.match(name):
         return "voicemail"
+    if CUCM_MEDIA.match(name):
+        return "media"
     return "phone" if CUCM_PHONE.match(name) else "trunk"
 
 
 def cucm_direction(orig_kind, dest_kind):
-    """From the device kinds on each side; None when the rows do not say."""
+    """From the device kinds on each side. "unknown" when a media resource is on a side
+    (it is not a party); None when the rows do not say."""
+    if "media" in (orig_kind, dest_kind):
+        return "unknown"
     if orig_kind == "phone" and dest_kind == "phone":
         return "internal"
     if orig_kind == "phone" and dest_kind == "trunk":
