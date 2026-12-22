@@ -24,7 +24,9 @@ VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition"
                  "userfield", "did", "recordingfile", "peeraccount", "sequence",
                  "context", "hangup_cause", "read_codec", "write_codec", "last_app", "sip_hangup_disposition",
                  "origCause_value", "destCause_value", "origDeviceName", "destDeviceName", "huntPilotDN",
-                 "lastRedirectDn", "origCallTerminationOnBehalfOf", "destCallTerminationOnBehalfOf")
+                 "lastRedirectDn", "origCallTerminationOnBehalfOf", "destCallTerminationOnBehalfOf",
+                 "origCalledPartyRedirectReason", "lastRedirectRedirectReason", "joinOnBehalfOf",
+                 "origCalledPartyRedirectOnBehalfOf", "lastRedirectRedirectOnBehalfOf", "totalWaitTimeInQueue")
 DISPOSITIONS = {"ANSWERED", "NO ANSWER", "BUSY", "FAILED", "CONGESTION"}
 STATES = ("ongoing", "ended", "missed", "abandoned")
 DIRECTIONS = ("inbound", "outbound", "internal", "unknown")
@@ -179,7 +181,8 @@ def new_leg(n, **kw):
     leg = {"row": n, "id": "", "group": "", "links": [], "parent": "", "start": None, "answer": None, "end": None,
            "talk": 0.0, "src": "", "srcname": "", "dst": "", "did": "", "context": "", "app": "",
            "disposition": "", "answered": False, "person": False, "voicemail": False, "bleg": False,
-           "agent": "", "device": "", "caller_device": "", "queue": "", "state": None,
+           "agent": "", "agentName": "", "device": "", "caller_device": "", "queue": "", "state": None,
+           "end_calculated": False, "redirected": False, "split": False,
            "direction": None, "queueWait": None, "wrapUp": None, "qos": {}, "raw": {}}
     leg.update(kw)
     return leg
@@ -356,30 +359,89 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
         qos={"mosScore": mos} if mos and 1.0 <= mos <= 5.0 else {}, raw=raw_fields(r))
 
 
+# CUCM device names: phones (SEP = Cisco IP phone, CSF = Jabber, TCT/BOT/TAB = Cisco
+# mobile and tablet clients, SPA/ATA = third-party phones) and voicemail (Unity Connection).
+CUCM_PHONE = re.compile(r"(?i)^(SEP|CSF|TCT|BOT|TAB|SPA|ATA)[0-9A-Za-z]")
+CUCM_VOICEMAIL = re.compile(r"(?i)^(CiscoUM|CiscoUnity|UnityConnection|CUC)")
+CUCM_SPLIT = "393216"  # origCause_value / destCause_value when a transfer or conference splits the call
+
+
+def cucm_device_kind(name):
+    name = (name or "").strip()
+    if not name:
+        return ""
+    if CUCM_VOICEMAIL.match(name):
+        return "voicemail"
+    return "phone" if CUCM_PHONE.match(name) else "trunk"
+
+
+def cucm_direction(orig_kind, dest_kind):
+    """From the device kinds on each side; None when the rows do not say."""
+    if orig_kind == "phone" and dest_kind == "phone":
+        return "internal"
+    if orig_kind == "phone" and dest_kind == "trunk":
+        return "outbound"
+    if orig_kind == "trunk" and dest_kind == "phone":
+        return "inbound"
+    return None
+
+
 def cucm_leg(n, r, tz, fmt_time, warn):
     """Cisco Unified CM CDR flat file (header row, then a data-type row).
-    Times are UTC epoch seconds; dateTimeConnect is 0 when nobody answered."""
-    talk = num(r.get("duration")) or 0.0
+    Times are UTC epoch seconds; dateTimeConnect is 0 when nobody answered.
+    Field names follow the CUCM 12.5(1) CDR administration guide."""
+    rtype = (r.get("cdrRecordType") or "").strip()
+    if rtype and rtype != "1":  # 0 = start record (not used), 2 = CMR (quality), read with --cmr
+        warn(f"row {n}: cdrRecordType {rtype} is not a call detail record, skipped")
+        return None
+    duration = num(r.get("duration")) or 0.0
     connect = parse_time(r.get("dateTimeConnect"))
-    t = times(n, parse_time(r.get("dateTimeOrigination")), connect,
-              parse_time(r.get("dateTimeDisconnect")), None, None, warn)
+    orig = parse_time(r.get("dateTimeOrigination"))
+    end = parse_time(r.get("dateTimeDisconnect"))
+    end_calculated = False
+    if end is None and (connect or orig) is not None:
+        # duration counts from connect; a call that never connected ends at its start
+        end = (connect or orig) + timedelta(seconds=duration)
+        end_calculated = True
+    t = times(n, orig, connect, end, None, None, warn)
     if t is None:
         return None
     cm, cid = (r.get("globalCallID_callManagerId") or "").strip(), (r.get("globalCallID_callId") or "").strip()
     causes = {(r.get("origCause_value") or "").strip(), (r.get("destCause_value") or "").strip()}
     answered = connect is not None
-    disp = "answered" if answered else ("user busy" if "17" in causes else "no answer")
-    if not answered and (r.get("origCause_value") or "").strip() == "16":
-        disp += " (caller hung up)"
+    split = CUCM_SPLIT in causes
+    if split:
+        disp = "moved by a transfer or conference"
+    elif answered:
+        disp = "answered"
+    else:
+        disp = "user busy" if "17" in causes else "no answer"
+        if (r.get("origCause_value") or "").strip() == "16":
+            disp += " (caller hung up)"
+    orig_dn = (r.get("originalCalledPartyNumber") or "").strip()
     final = (r.get("finalCalledPartyNumber") or "").strip()
+    last = (r.get("lastRedirectDn") or "").strip()
+    forwarded = bool((orig_dn and final and orig_dn != final) or (last and last not in (orig_dn, final)))
+    orig_kind = cucm_device_kind(r.get("origDeviceName"))
+    dest_kind = cucm_device_kind(r.get("destDeviceName"))
+    voicemail = answered and dest_kind == "voicemail"
+    # The person who answered is the final called party, but only when that is a phone.
+    # On an outbound call the final party is the outside number, which is not an agent.
+    agent = final if answered and dest_kind == "phone" else ""
+    queued = (r.get("wasCallQueued") or "").strip() == "1"
     return new_leg(
         n, id=(r.get("pkid") or "").strip() or f"{cid}.{n}", group=f"{cm}-{cid}" if cid else "",
-        start=t[0], answer=t[1], end=t[2], talk=talk if answered else 0.0,
+        start=t[0], answer=t[1], end=t[2], talk=duration if answered else 0.0,
         src=(r.get("callingPartyNumber") or "").strip(),
-        dst=(r.get("originalCalledPartyNumber") or final).strip(), disposition=disp,
-        answered=answered, person=answered, agent=final if answered else "",
+        srcname=(r.get("callingPartyUnicodeLoginUserID") or "").strip(),
+        agentName=(r.get("finalCalledPartyUnicodeLoginUserID") or "").strip() if agent else "",
+        dst=(orig_dn or final), disposition=disp, answered=answered,
+        person=answered and not voicemail, voicemail=voicemail, agent=agent,
         device=(r.get("destDeviceName") or "").strip(), caller_device=(r.get("origDeviceName") or "").strip(),
-        queue=(r.get("huntPilotDN") or "").strip(), raw=raw_fields(r),
+        queue=(r.get("huntPilotDN") or "").strip(),
+        queueWait=num(r.get("totalWaitTimeInQueue")) if queued else None,
+        direction=cucm_direction(orig_kind, dest_kind), raw=raw_fields(r),
+        end_calculated=end_calculated, redirected=forwarded, split=split,
         cucm_ids={(cm, (r.get(k) or "").strip()) for k in ("origLegCallIdentifier", "destLegIdentifier")})
 
 

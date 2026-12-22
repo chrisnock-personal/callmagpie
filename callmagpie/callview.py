@@ -139,6 +139,10 @@ def describe(rec, legs, tz, mask=False, internal=r"\d{2,5}", mos_threshold=3.5):
     source = rec.get("callSource") or {}
     dialled = next((leg["did"] or leg["dst"] for leg in legs if leg["did"] or leg["dst"]), "")
     notes = []
+    if flag(rec, "endTimeCalculated"):
+        notes.append("the end time was worked out from the start and duration, not recorded")
+    if flag(rec, "forwarded"):
+        notes.append("the call was forwarded or redirected: the number dialled is not the one that answered")
 
     rang = phones(legs, answer_known)
     inbound = direction == "inbound"

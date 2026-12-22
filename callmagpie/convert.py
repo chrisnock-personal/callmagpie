@@ -114,6 +114,8 @@ def build_record(legs, opt):
     callee = {"participantId": "p2", "role": role, "extension": ext,
               "userId": ext if person and (target["agent"] or internal.fullmatch(ext)) and
               direction != "outbound" else None}
+    if person and person.get("agentName"):
+        callee["displayName"] = person["agentName"]
     if person and person["device"]:
         callee["deviceId"] = person["device"]
     if person and queue_legs:
@@ -202,6 +204,12 @@ def build_record(legs, opt):
         vendor[f"{p}.answerTimeUnknown"] = True
     if system_first:
         vendor[f"{p}.menuAnsweredFirst"] = True
+    # CUCM: no end time in the row, so it was worked out from the start and duration.
+    if any(leg.get("end_calculated") for leg in legs):
+        vendor[f"{p}.endTimeCalculated"] = True
+    # CUCM: the call was forwarded or redirected, so the number dialled is not the one that answered.
+    if any(leg.get("redirected") for leg in legs):
+        vendor[f"{p}.forwarded"] = True
     if talk_unknown:
         vendor[f"{p}.talkTimeUnknown"] = True
     rec["vendorSpecificFields"] = vendor
