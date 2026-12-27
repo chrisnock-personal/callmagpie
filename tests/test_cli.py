@@ -367,3 +367,14 @@ def test_queue_wait_is_not_shown_as_ringing_time(file, run):
     assert code == 0
     assert "What rang     202: not answered\n" in out
     assert "Waiting in the queue" in out and "12s" in out
+
+
+# ---------- a --states entry with no "=" is refused, not dropped (#20) ----------
+
+def test_states_entry_without_equals_is_refused(file, run):
+    text = HEADER + "1,2026-12-01 10:00:00,2026-12-01 10:00:05,2026-12-01 10:01:00,+441632960001,201,201,Picked,Reception\n"
+    args = [a if a != "Yes=ended,No=missed" else "Yes=ended,Picked" for a in MAPPED]
+    code, out, err = run(file(text, "bad-states.csv"), *args, "--list")
+    assert code != 0
+    assert 'entry "Picked" needs the form VALUE=OUTCOME' in err + out
+    assert "Who answered" not in out
