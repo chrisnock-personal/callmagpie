@@ -130,9 +130,13 @@ def read_calls(a):
     columns = [c.strip() for c in a.columns.split(",")] if a.columns else None
     cmap, states, time_format, queues = load_map(a.map)
     for pair in (a.states or "").split(","):
-        if "=" in pair:
-            k, _, v = pair.partition("=")
-            states[k.strip()] = v.strip()
+        if not pair.strip():
+            continue
+        if "=" not in pair:
+            # Refuse rather than drop it silently: a dropped entry counts every call as unanswered (#20).
+            raise InputError(f'--states entry "{pair.strip()}" needs the form VALUE=OUTCOME, as in Picked=answered')
+        k, _, v = pair.partition("=")
+        states[k.strip()] = v.strip()
     bad = sorted({str(v) for v in states.values() if v not in STATES})
     if bad:
         raise InputError(f"outcome values must be one of {' '.join(STATES)}, not {' '.join(bad)}")
