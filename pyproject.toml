@@ -11,7 +11,7 @@ dependencies = []
 dynamic = ["version"]
 
 [project.optional-dependencies]
-dev = ["pytest", "jsonschema", "rfc3339-validator", "pyyaml", "referencing"]
+dev = ["pytest", "jsonschema", "rfc3339-validator", "pyyaml", "referencing", "playwright==1.56.0"]
 
 [project.scripts]
 callmagpie = "callmagpie.cli:main"
