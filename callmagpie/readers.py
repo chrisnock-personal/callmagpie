@@ -482,7 +482,14 @@ def generic_leg(n, r, cmap, states, tz, fmt_time, warn):
     def g(k):
         return (r.get(cmap[k]) or "").strip() if k in cmap else ""
     start, answer, end = (parse_time(g(k), tz, fmt_time) for k in ("start", "answer", "end"))
-    duration, talk = seconds(g("duration")), seconds(g("talk"))
+    timed = {k: seconds(g(k)) for k in ("duration", "talk", "queueWait", "wrapUp")}
+    warned = set()  # one column can feed two fields (e.g. duration and talk)
+    for k, v in timed.items():
+        # A value that is there but cannot be read is left out with a warning, not silently.
+        if g(k) and v is None and cmap[k] not in warned:
+            warned.add(cmap[k])
+            warn(f"row {n}: cannot read {cmap[k]} {g(k)!r}, left out")
+    duration, talk = timed["duration"], timed["talk"]
     if end is None and answer is not None and talk is not None:
         end = answer + timedelta(seconds=talk)
     if start is None and end is not None:
@@ -520,7 +527,7 @@ def generic_leg(n, r, cmap, states, tz, fmt_time, warn):
         n, id=g("callId"), group=g("group") or g("callId"), start=start, answer=answer if answered else None,
         end=end, talk=talk if (answered and not talk_unknown) else 0.0, src=g("caller"), srcname=g("callerName"), dst=g("callee"),
         disposition=g("state"), answered=answered, person=answered, agent=g("agent"), queue=g("queue"),
-        state=state, direction=direction, queueWait=seconds(g("queueWait")), wrapUp=seconds(g("wrapUp")),
+        state=state, direction=direction, queueWait=timed["queueWait"], wrapUp=timed["wrapUp"],
         qos=usable_quality(n, qos, warn))
     leg["answer_unknown"] = answer_unknown
     leg["talk_unknown"] = talk_unknown
