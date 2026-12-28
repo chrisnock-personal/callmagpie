@@ -8,7 +8,7 @@ A one-shot call record analyser. Give it one call record or a whole export from 
 call record(s)  --->  match columns, confirm  --->  read the result
 ```
 
-Nothing is kept: no database, no accounts, no history, no network calls. To store calls and follow trends, export the result as [Open CDR](https://github.com/chrisnock-personal/open-cdr-project) and load it into CallOwl.
+Nothing is kept: no database, no accounts, no history, no network calls. To store calls and follow trends, export the result as [Open CDR](https://github.com/chrisnock-personal/open-cdr-project) and load it into a tool that reads it.
 
 ## Install
 

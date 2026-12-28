@@ -11,7 +11,7 @@ A one-shot analysis tool: you give it call records, it shows you what they say, 
 
 - Not a store. Nothing is kept after the result is shown: no database, no accounts, no history.
 - Not a collector. No scheduled jobs and no live connections to phone systems.
-- Not a second CallOwl. Long-term history, trends and dashboards belong there.
+- Not a long-term platform. History, trends and dashboards belong elsewhere.
 
 ## How it works
 
