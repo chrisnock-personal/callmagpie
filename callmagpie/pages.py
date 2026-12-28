@@ -548,6 +548,36 @@ def call_screen(c, fmt, only):
              b="" if only else h('<p><button class="link" data-go="result">← All calls</button></p>'))
 
 
+def side_box(key, name):
+    return h('<div class="card"><h2>{n}</h2><div class="drop" data-side-box="{k}"><p data-name="{k}">No file yet</p>'
+             '<p class="muted small">Drop a file or choose one</p><p class="gap"><label><input class="sr" type="file" data-side="{k}" '
+             'aria-label="File for {n}"><span class="btn ghost">Choose</span></label></p></div></div>', k=key, n=name)
+
+
+def compare_screen(result=None, mb=10):
+    """result: compare.compare() of the two files, once both are there."""
+    changed = ""
+    if result:
+        rows = {r["key"]: r for r in result["rows"]}
+        tiles_ = [tile(label, h('{a} → {b}', a=rows[k]["a"], b=rows[k]["b"]), rows[k]["change"]) for k, label in (
+            ("missed", "Missed calls"), ("waitSeconds", "Average wait"), ("mos", "Average sound score (MOS)"))]
+        table = [h('<tr><td><b>{l}</b></td><td data-l="Period A">{a}</td><td data-l="Period B">{b}</td><td data-l="Change">{c}</td></tr>',
+                   l=r["label"], a=r["a"], b=r["b"], c=r["change"]) for r in result["rows"]]
+        span = " ".join(f"Period {n.upper()}: {p['first']} to {p['last']}, {p['calls']:,} calls."
+                        for n, p in (("a", result["a"]), ("b", result["b"])))
+        changed = h('<div class="card" id="changed"><h2>What changed</h2><p class="small muted">{s}</p><div class="tiles cmp">{t}</div>'
+                    '<table class="stack gap"><thead><tr><th scope="col">Figure</th><th scope="col">Period A</th><th scope="col">Period B</th>'
+                    '<th scope="col">Change</th></tr></thead><tbody>{r}</tbody></table>{n}</div>', s=span, t=tiles_, r=table,
+                    n=[h('<p class="small muted gap">{n}</p>', n=n) for n in result["notes"]])
+    return h("""<h1 tabindex="-1">Compare two periods</h1><p>Add two exports and see what changed from A to B. <b>Nothing is kept.</b></p>
+<div id="message"></div><div class="two">{a}{b}</div>
+<p class="small gap">Up to {mb} MB together. Your own CSV format? Match its columns once on the first screen, then
+<label><input class="sr" type="file" id="map" accept=".json,application/json"><span class="link">load its column map</span></label> <span id="mapname" class="good"></span></p>
+{c}<p class="small muted gap">Nothing is saved. Closing this page removes both files from memory.</p>
+<p class="gap"><button class="btn ghost" data-go="restart">Back</button></p>""",
+             a=side_box("calls", "Period A"), b=side_box("callsB", "Period B"), mb=mb, c=changed)
+
+
 # ---------- whole pages ----------
 
 def css():
@@ -563,6 +593,7 @@ def index(limit_mb):
 <textarea id="paste" placeholder="Paste rows here, with the heading row if there is one"></textarea>
 <div class="row between gap"><button class="btn ghost" id="read">Read pasted records</button>
 <span class="small">Have a column map from last time? <label><input class="sr" type="file" id="map" accept=".json,application/json"><span class="link">Load it</span></label> <span id="mapname" class="good"></span></span></div></div>
+<p class="gap"><button class="link" data-go="compare">Compare two periods</button></p>
 <p class="muted small gap">Recognised without setup: Asterisk, FreePBX, FreeSWITCH and Cisco Unified CM. For any other CSV file you match its columns once.</p>""", n=limit_mb)
     steps = [h('<li{on}><b>{i}</b><span class="dot">. </span>{w}</li>', on=Safe(' aria-current="step"') if i == 1 else "", i=i, w=w) for i, w in enumerate(STEPS, 1)]
     return h("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CallMagpie</title>

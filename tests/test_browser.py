@@ -147,6 +147,35 @@ def test_from_records_to_result_call_and_downloads(page, url):
 
 
 @pytest.mark.parametrize("width", [1280, 390, 360])
+def test_compare_two_periods(page, url, width):
+    """#11: two files, what changed, and nothing from a single call on screen."""
+    page.set_viewport_size({"width": width, "height": 800})
+    answered(page, page.get_by_role("button", name="Compare two periods").click)
+    heading(page, "Compare two periods")
+    page.locator("#map").set_input_files(str(EXAMPLES / "fernleigh-map.json"))
+    expect(page.locator("#mapname")).to_contain_text("Loaded")
+    whole = CALLS.read_text()
+    fewer = "".join(line for line in whole.splitlines(True) if "/12/2026" not in line or not line.split(",")[2].startswith("11/"))
+    page.get_by_label("File for Period A").set_input_files({"name": "before.csv", "mimeType": "text/csv", "buffer": whole.encode()})
+    expect(page.locator('[data-name="calls"]')).to_have_text("before.csv")
+    answered(page, lambda: page.get_by_label("File for Period B").set_input_files(
+        {"name": "after.csv", "mimeType": "text/csv", "buffer": fewer.encode()}))
+    changed = page.locator("#changed")
+    expect(changed).to_contain_text("Missed calls per day")
+    expect(changed).to_contain_text("differ in length")
+    expect(page.locator('[data-name="calls"]')).to_have_text("before.csv")
+    expect(page.locator('[data-name="callsB"]')).to_have_text("after.csv")
+    expect(changed).not_to_contain_text("07700")
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    if os.environ.get("SHOTS"):
+        page.screenshot(path=f"{os.environ['SHOTS']}/compare-{width}.png", full_page=True)
+    answered(page, lambda: page.get_by_label("File for Period B").set_input_files(
+        {"name": "same.csv", "mimeType": "text/csv", "buffer": whole.encode()}))
+    expect(changed).to_contain_text("no change")
+    expect(changed).not_to_contain_text("per day")
+
+
+@pytest.mark.parametrize("width", [1280, 390, 360])
 def test_missed_calls_by_opening_hours(page, url, width):
     """#12: hours given on the check step split the missed calls; none given, no card."""
     page.set_viewport_size({"width": width, "height": 800})

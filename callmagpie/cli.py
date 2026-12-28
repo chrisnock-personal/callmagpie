@@ -13,6 +13,7 @@ import re
 import sys
 
 from . import __version__, hours
+from .compare import compare, figures, render as render_compare
 from .callview import describe, render_call
 from .convert import check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
@@ -246,7 +247,7 @@ def same_file(a, b):
 def check_outputs(a):
     """Never write over a file that is being read, or write two results to one file."""
     outputs = [p for p in (a.output, a.open_cdr) if p and p != "-"]
-    inputs = [p for p in (a.input, a.cmr, a.queue_log) if p and p != "-"]
+    inputs = [p for p in (a.input, a.compare, a.cmr, a.queue_log) if p and p != "-"]
     inputs += [v for v in a.map or [] if os.path.exists(v)]
     for out in outputs:
         if any(same_file(out, i) for i in inputs):
@@ -276,6 +277,7 @@ def build_parser():
     view.add_argument("--call", metavar="ID", help="show this call step by step")
     view.add_argument("--list", action="store_true", help="list the calls with their ids")
     view.add_argument("--preview", action="store_true", help="show how the file was read and the first calls")
+    view.add_argument("--compare", metavar="FILE2", help="show what changed from FILE to FILE2")
     g.add_argument("--rows", type=int, default=5, help="calls to show in --preview (default 5)")
     g.add_argument("--json", action="store_true", help="JSON instead of text, with the warnings")
     g.add_argument("--mask", action="store_true", help="hide all but the last 3 digits of outside numbers")
@@ -318,12 +320,40 @@ def join_offset(argv):
     return out
 
 
+def run_compare(a):
+    """The same options for both files. Only totals come out, so there is nothing to mask."""
+    if a.open_cdr or a.cmr or a.queue_log or a.open_hours:
+        raise InputError("--compare cannot be used with --open-cdr, --cmr, --queue-log or --open-hours")
+    tz = parse_tz(a.tz)
+    sides, formats, warnings = [], [], []
+    for name, path in (("A", a.input), ("B", a.compare)):
+        calls, fmt, how, *_ = read_calls(argparse.Namespace(**{**vars(a), "input": path}))
+        if calls is None or not calls.records:
+            print(f"error: no calls found in file {name}", file=sys.stderr)
+            return 1
+        found = [f"file {name}: {printable(mask_text(w, a.mask, re.compile(a.internal)))}" for w in calls.warnings]
+        print(f"File {name} read as {NAMES[fmt]}: {how}.", file=sys.stderr)
+        for w in found[:MAX_WARNINGS]:
+            print(f"warning: {w}", file=sys.stderr)
+        warnings += found
+        formats.append(fmt)
+        sides.append(figures(calls.records, tz, a.internal))
+    result = compare(*sides)
+    if formats[0] != formats[1]:
+        result["notes"].append("The files come from different phone systems, which may record outcomes differently.")
+    write(a.output, json.dumps({"view": "compare", "warnings": warnings, "comparison": result}, indent=2) + "\n"
+          if a.json else render_compare(result))
+    return 0
+
+
 def run(a):
     check_outputs(a)
-    if sum(p == "-" for p in (a.input, a.cmr, a.queue_log)) > 1:
+    if sum(p == "-" for p in (a.input, a.compare, a.cmr, a.queue_log)) > 1:
         raise InputError("only one file can be read from -")
     if a.rows < 1 or a.top < 1:
         raise InputError("--rows and --top must be 1 or more")
+    if a.compare:
+        return run_compare(a)
     week = hours.parse(a.open_hours)
     calls, fmt, how, text, cmap, states = read_calls(a)
     if calls is None:
