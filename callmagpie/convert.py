@@ -85,6 +85,11 @@ def build_record(legs, opt):
     connected = person or system
     if connected and connected.get("answer") is not None:
         call_start = min(connected["answer"], t_end)
+        # With the PBX's billable seconds, talk time is those seconds (#31): start from the end of that leg.
+        if connected.get("billable") and connected.get("end") is not None and not system_first:
+            exact = connected["end"] - timedelta(seconds=connected["talk"])
+            if connected["start"] is None or exact >= connected["start"]:
+                call_start = min(exact, t_end)
     elif connected and connected.get("answer_unknown"):
         # Answered but answer time unknown (e.g. generic CSV without answer/talk):
         # keep the call's own start/length; don't collapse to end.

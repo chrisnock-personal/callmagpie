@@ -205,6 +205,10 @@ def times(n, start, answer, end, duration, talk, warn):
 
 # ---------- one reader per format ----------
 
+# Applications that play a menu or announcement. A call whose last application is one of these never reached a person.
+IVR_APPS = ("background", "waitexten", "playback", "read", "authenticate", "playtones", "ivr")
+
+
 def asterisk_leg(n, r, tz, fmt_time, warn, internal=None):
     """Asterisk cdr_csv Master.csv, or a CDR table export (FreePBX 'cdr')."""
     disp = (r.get("disposition") or "").strip().upper()
@@ -249,10 +253,16 @@ def asterisk_leg(n, r, tz, fmt_time, warn, internal=None):
         src=src, srcname=(r.get("cnam") or name).strip(),
         dst=(r.get("dst") or "").strip(), did=(r.get("did") or "").strip(),
         context=context, app=app, disposition=disp, answered=answered,
-        person=answered and bool(dstch) and app.lower() != "voicemail", voicemail=app.lower() == "voicemail",
+        # A channel can be set for a menu too: when the last application is a menu or announcement,
+        # the call ended there and no person answered (#30).
+        person=answered and bool(dstch) and app.lower() not in ("voicemail", *IVR_APPS),
+        voicemail=app.lower() == "voicemail",
         agent=channel_ext(dstch), device=device(dstch), caller_device=device(r.get("channel")),
         queue=(r.get("lastdata") or "").split(",")[0].strip() if app.lower() == "queue" else "",
         raw=raw_fields(r))
+    # The PBX's billable seconds (billsec) can differ by one from end minus answer, because the CDR's answer and
+    # end times are truncated. convert.py starts the talk from the end minus billsec, so talk time matches (#31).
+    leg["billable"] = answered and bill > 0
     # Keep raw channels for Local/ half-pair joining.
     leg["channel_raw"] = (r.get("channel") or "").strip()
     leg["dstchannel_raw"] = dstch
