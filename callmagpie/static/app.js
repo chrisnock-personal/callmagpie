@@ -61,7 +61,10 @@ async function send(path, more) {
 }
 
 function steps(n) {
-  $$("#steps li").forEach((li, i) => i === n - 1 ? li.setAttribute("aria-current", "step") : li.removeAttribute("aria-current"));
+  const all = $$("#steps li");
+  all.forEach((li, i) => i === n - 1 ? li.setAttribute("aria-current", "step") : li.removeAttribute("aria-current"));
+  const label = all[n - 1].lastChild.textContent;
+  $("#stepnow").textContent = `Step ${n} of ${all.length}: ${label}`;
 }
 
 async function go(step, more = {}, keep = null) {
@@ -136,7 +139,8 @@ async function side(key, file) {
 function add(file) { files = { calls: file }; return go("start"); }
 
 async function save(kind) {
-  const r = await send("download", { kind, call, mask: !!$("[name=mask]", main)?.checked });
+  const recent = $("[data-recent]", main)?.getAttribute("aria-pressed") === "true";
+  const r = await send("download", { kind, call, mask: !!$("[name=mask]", main)?.checked, recent });
   if (!r) return;
   const a = document.createElement("a"), url = URL.createObjectURL(await r.blob());
   a.href = url; a.download = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition"))[1];
@@ -149,6 +153,10 @@ main.addEventListener("click", e => {
   if (b.id === "read") {
     const text = $("#paste").value;
     if (text.trim()) add(new Blob([text])); else sayText("There is nothing to read yet.", "Paste some rows first.");
+  } else if (b.dataset.recent !== undefined) {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", on);
+    for (const box of $$("[data-period]", main)) box.hidden = box.dataset.period !== (on ? "recent" : "all");
   } else if (b.id === "more") { shown += 100; list(); }
   else if (b.dataset.filter) { filter = b.dataset.filter; shown = 25; list(); $(`[data-filter=${filter}]`).focus(); }
   else if (b.dataset.call !== undefined) go("call", { call: b.dataset.call });

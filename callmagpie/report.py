@@ -2,6 +2,7 @@
 waiting and talk time, top callers, worst-sounding calls."""
 import re
 from collections import Counter, defaultdict
+from datetime import timedelta
 
 from .readers import parse_time
 
@@ -71,6 +72,57 @@ def mask_text(value, hide, internal):
                 out.append(ch)
         return "".join(out)
     return re.sub(r"\+?\d[\d\s().-]{3,}\d", repl, text)
+
+
+WITHHELD = {"", "unknown", "anonymous", "private", "withheld", "restricted", "unavailable"}
+RECENT_DAYS = 7
+
+
+def number_key(number):
+    """One number, however it is written: +44 7700 900123, 07700 900123 and 9-07700900123 are the same."""
+    text = str(number or "").strip().lower()
+    if text in WITHHELD:
+        return None
+    digits = re.sub(r"\D", "", text)
+    if not digits or re.search(r"[a-z]", text):
+        return text
+    return digits[-9:]
+
+
+def not_called_back(records, tz, hide):
+    """Callers who went unanswered and then neither got through nor were phoned, newest first.
+
+    Any outgoing call to the number counts as a call back, answered or not. "recent" covers only the
+    unanswered calls of the last 7 days of the file."""
+    timed = sorted(((parse_time(r.get("interactionStartTime") or r["callStartTime"]), r) for r in records),
+                   key=lambda x: x[0])
+    open_calls, numbers, withheld = defaultdict(list), {}, []
+    for t, r in timed:
+        direction = r.get("callDirection")
+        if direction == "outbound":
+            open_calls.pop(number_key(party(r, ("callee", "transfer_target")).get("extension")), None)
+        elif direction == "inbound":
+            number = party(r, ("caller",)).get("extension")
+            key, res = number_key(number), outcome(r)
+            if res == "answered":
+                open_calls.pop(key, None)
+            elif res in ("missed", "abandoned"):
+                if key is None:
+                    withheld.append(t)
+                else:
+                    open_calls[key].append(t)
+                    numbers[key] = number
+    if not timed:
+        return {"callers": [], "recent": [], "withheld": 0, "recentWithheld": 0, "longerThanRecent": False}
+    since = timed[-1][0] - timedelta(days=RECENT_DAYS)
+
+    def rows(after):
+        found = [(numbers[k], [t for t in times if after is None or t > after]) for k, times in open_calls.items()]
+        return [{"caller": hide(n), "missed": len(ts), "first": ts[0].astimezone(tz).isoformat(timespec="minutes"),
+                 "last": ts[-1].astimezone(tz).isoformat(timespec="minutes")}
+                for n, ts in sorted((x for x in found if x[1]), key=lambda x: x[1][-1], reverse=True)]
+    return {"callers": rows(None), "recent": rows(since), "withheld": len(withheld),
+            "recentWithheld": sum(1 for t in withheld if t > since), "longerThanRecent": timed[0][0] <= since}
 
 
 def analyse(records, tz, sla=20.0, mos_threshold=3.5, top=10, mask=False, internal=r"\d{2,5}"):

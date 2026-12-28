@@ -12,7 +12,7 @@ import os
 import re
 import sys
 
-from . import __version__
+from . import __version__, hours
 from .compare import compare, figures, render as render_compare
 from .callview import describe, render_call
 from .convert import check_columns, convert, open_cdr, validate
@@ -284,6 +284,8 @@ def build_parser():
     g.add_argument("--sla", type=float, default=20.0, help="answer target in seconds (default 20)")
     g.add_argument("--mos-threshold", type=float, default=3.5, help="MOS below this is poor (default 3.5)")
     g.add_argument("--top", type=int, default=10, help="length of the top lists (default 10)")
+    g.add_argument("--open-hours", metavar="HOURS", help="split missed calls in and out of hours: "
+                                                         f"'{hours.EXAMPLE}', in the --tz zone")
     g = ap.add_argument_group("files to write (none unless you name one)")
     g.add_argument("-o", "--output", metavar="OUT", help="write the result here instead of showing it")
     g.add_argument("--open-cdr", metavar="OUT", help="also write all calls as Open CDR JSON; - shows it instead")
@@ -320,8 +322,8 @@ def join_offset(argv):
 
 def run_compare(a):
     """The same options for both files. Only totals come out, so there is nothing to mask."""
-    if a.open_cdr or a.cmr or a.queue_log:
-        raise InputError("--compare cannot be used with --open-cdr, --cmr or --queue-log")
+    if a.open_cdr or a.cmr or a.queue_log or a.open_hours:
+        raise InputError("--compare cannot be used with --open-cdr, --cmr, --queue-log or --open-hours")
     tz = parse_tz(a.tz)
     sides, formats, warnings = [], [], []
     for name, path in (("A", a.input), ("B", a.compare)):
@@ -352,6 +354,7 @@ def run(a):
         raise InputError("--rows and --top must be 1 or more")
     if a.compare:
         return run_compare(a)
+    week = hours.parse(a.open_hours)
     calls, fmt, how, text, cmap, states = read_calls(a)
     if calls is None:
         print("error: the input is empty", file=sys.stderr)
@@ -384,7 +387,10 @@ def run(a):
         result = json.dumps({"view": "call", **head, "call": c}, indent=2) + "\n" if a.json else render_call(c)
     else:
         rep = analyse(records, tz, a.sla, a.mos_threshold, a.top, a.mask, a.internal)
-        result = json.dumps({"view": "report", **head, "report": rep}, indent=2) + "\n" if a.json else render(rep)
+        if week:
+            rep["openingHours"] = hours.split(records, tz, week)
+        result = json.dumps({"view": "report", **head, "report": rep}, indent=2) + "\n" if a.json else \
+            render(rep) + (hours.render(rep["openingHours"]) if week else "")
     if cmap and not a.preview:
         print("note: --preview shows how the columns were matched; check it before you rely on the figures",
               file=sys.stderr)

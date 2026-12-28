@@ -52,6 +52,8 @@ def test_command_line(run):
     assert json.loads(out)["comparison"]["a"] == json.loads(out)["comparison"]["b"]
     code, _, err = run(*first, "--compare", first[0], "--open-cdr", "-")
     assert code == 2 and "--compare" in err
+    code, _, err = run(*first, "--compare", first[0], "--open-hours", "Mon-Fri 09:00-17:00")
+    assert code == 2 and "--open-hours" in err
 
 
 def test_the_page_names_the_file_that_cannot_be_read(run):
