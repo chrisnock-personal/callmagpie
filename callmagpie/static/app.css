@@ -60,6 +60,7 @@ tr.unsure td{background:color-mix(in srgb,var(--warn) 11%,transparent)}
 .big{font-size:24px;font-weight:700}
 .chips{margin-bottom:12px}
 .chips button{border:1px solid var(--line);border-radius:99px;padding:4px 12px;font:13px system-ui,"Segoe UI",Roboto,sans-serif;background:none;color:var(--ink);cursor:pointer}
+.chips .btn{border-radius:99px;padding:4px 12px;font:600 13px system-ui,"Segoe UI",Roboto,sans-serif;color:var(--accent);border-color:var(--accent)}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .line{list-style:none;margin-top:8px}
 .line li{display:grid;grid-template-columns:72px 20px 1fr auto;gap:10px;position:relative;padding-bottom:22px}

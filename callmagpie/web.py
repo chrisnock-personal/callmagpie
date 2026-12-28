@@ -29,6 +29,7 @@ from .convert import Calls, check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
 from .match import column_values, guess_map, guess_outcome, reads, time_formats
 from .readers import MAP_KEYS, STATES, map_state, parse_time, parse_tz, read_header, read_rows
+from .report import masker, not_called_back
 
 LIMIT_MB = 10
 LIMIT = LIMIT_MB * 1024 * 1024
@@ -79,6 +80,7 @@ def clean(raw):
             "states": {k: v for k, v in words(raw.get("states")).items() if v in STATES},
             "timeFormat": text("timeFormat"), "tz": text("tz"), "voicemail": text("voicemail"), "columns": text("columns"),
             "queueNumbers": [q.strip() for q in queues if isinstance(q, str) and q.strip()] if isinstance(queues, list) else [],
+            "recent": raw.get("recent") is True,
             "extensions": extensions if extensions in pages.EXTENSIONS else "2-5"}
 
 
@@ -304,12 +306,26 @@ def download(s, data):
     if s["kind"] == "open-cdr":
         return "open-cdr.json", "application/json", as_json(open_cdr(
             [x for x in r.calls.records if s["call"] in ("", x["callId"])]))
+    if s["kind"] == "callbacks":
+        back = not_called_back(r.calls.records, r.tz, masker(s["mask"], re.compile(r.internal)))
+        return "not-called-back.csv", "text/csv; charset=utf-8", callbacks_csv(back["recent" if s["recent"] else "callers"])
     if s["kind"] == "report":
         one = s["call"] or (r.calls.records[0]["callId"] if len(r.calls.records) == 1 else "")
         page = pages.call_report_page(describe_call(r, one, s["mask"]), s["mask"]) if one else \
             pages.report_page(r.calls, r.tz, s["mask"], r.internal)
         return ("call-report.html" if not one else "one-call.html"), "text/html; charset=utf-8", page.encode()
     raise Problem("There is no such download.")
+
+
+def callbacks_csv(rows):
+    """For a spreadsheet. Text from a file must not be run there as a formula."""
+    def safe(value):
+        return "'" + value if re.match(r"[=+\-@\t\r]", value) and not re.fullmatch(r"\+[\d ().*-]+", value) else value
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(("Caller", "Missed", "First missed", "Last missed"))
+    writer.writerows((safe(c["caller"]), c["missed"], c["first"], c["last"]) for c in rows)
+    return out.getvalue().encode("utf-8-sig")
 
 
 # ---------- the server ----------
