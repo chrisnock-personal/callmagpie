@@ -11,7 +11,7 @@ from importlib.resources import files
 from . import hours
 from .match import LABELS
 from .readers import parse_time
-from .report import analyse, mask_text, masker, not_called_back, outcome, party, party_masker
+from .report import analyse, by_number_and_queue, mask_text, masker, not_called_back, outcome, party, party_masker
 
 OUTCOME = {"answered": ("good", "Answered"), "system": ("muted", "Menu only"), "missed": ("warn", "Rang out"),
            "abandoned": ("bad", "Gave up waiting"), "ongoing": ("muted", "Still in progress")}
@@ -353,13 +353,26 @@ def busy_hours(rep):
              '<div class="bars">{b}</div></div>', k=key, b=bars)
 
 
-def table_card(title, heads, rows, note=""):
+def table_card(title, heads, rows, note="", hot=None):
     if not rows:
         return ""
     return h('<div class="card"><h2>{t}</h2><table><thead><tr>{hd}</tr></thead><tbody>{r}</tbody></table>{n}</div>', t=title,
              hd=[h('<th scope="col">{x}</th>', x=x) for x in heads],
-             r=[h("<tr>{c}</tr>", c=[h("<td>{x}</td>", x=x) for x in row]) for row in rows],
+             r=[(h('<tr class="hot">{c}</tr>', c=[h("<td>{x}</td>", x=x) for x in row]) if i == hot
+                 else h("<tr>{c}</tr>", c=[h("<td>{x}</td>", x=x) for x in row])) for i, row in enumerate(rows)],
              n=h('<p class="small muted gap">{n}</p>', n=note) if note else "")
+
+
+def group_card(title, rows, first):
+    """One table of the calls split by number dialled or queue (#17). The line with most calls not
+    answered is marked. Empty when there is nothing to show."""
+    if not rows:
+        return ""
+    hot = max(range(len(rows)), key=lambda i: (rows[i]["notAnswered"], -i)) if any(g["notAnswered"] for g in rows) else None
+    body = [(g["name"], g["calls"], h('<span class="{k}">{n}</span>', k="bad" if g["notAnswered"] else "muted", n=g["notAnswered"]),
+             cell_dur(g["medianWait"]), "-" if g["averageMos"] is None else f"{g['averageMos']:.2f}") for g in rows]
+    return table_card(title, (first, "Calls", "Not answered", "Median wait", "Average sound"), body,
+                      "Inbound calls only. “-” means the export does not hold that figure. Not stored.", hot=hot)
 
 
 def hours_cards(records, rep, tz, week):
@@ -429,6 +442,7 @@ def not_called_back_card(records, rep, tz, mask, internal, links):
 
 
 def result_cards(records, rep, tz, mask, internal, links, week=None):
+    groups = by_number_and_queue(records, mask, internal, rep["quality"]["threshold"], 10)
     by_id = {r["callId"]: r for r in records}
     names = {} if mask else {party(r, ("caller",)).get("extension"): party(r, ("caller",)).get("displayName")
                              for r in records if r.get("callDirection") == "inbound"}
@@ -458,6 +472,8 @@ def result_cards(records, rep, tz, mask, internal, links, week=None):
         '<div class="card"><h2>Sound quality</h2><p class="big muted">Not measured</p><p class="small muted">This file does not include it.</p></div>')
     return h('{b}{o}{m}<div class="two">{c}</div>', b=busy_hours(rep), o=hours_cards(records, rep, tz, week),
              m=not_called_back_card(records, rep, tz, mask, internal, links), c=[
+        group_card("By number dialled", groups["destinations"], "Number dialled"),
+        group_card("By queue", groups.get("queues", []), "Queue"),
         waiting,
         table_card("Who answered", ("Person or phone", "Calls", "Talk time"),
                    [(a["who"], a["calls"], cell_dur(a["talkSeconds"])) for a in rep["topAnswerers"]]),

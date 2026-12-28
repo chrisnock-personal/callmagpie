@@ -260,3 +260,21 @@ def test_step_bar_names_every_step_and_nothing_is_kept_is_said_once(page, width)
     check(3, "Check")
     answered(page, lambda: page.locator('[data-go="result"]').click())
     check(4, "Result")
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_calls_by_number_dialled_and_queue(page, url, width):
+    """#17: the result shows the inbound calls by number dialled, with the worst line marked, and no sideways scroll."""
+    page.set_viewport_size({"width": width, "height": 800})
+    page.locator("#file").set_input_files(str(CALLS))
+    heading(page, "Match your columns")
+    match_columns(page)
+    answered(page, lambda: page.locator('[data-go="confirm"]').click())
+    answered(page, lambda: page.locator('[data-go="result"]').click())
+    card = page.locator(".card", has=page.get_by_role("heading", name="By number dialled", exact=True))
+    expect(card).to_be_visible()
+    expect(card).to_contain_text("Not answered")
+    expect(card.locator("tr.hot")).to_have_count(1)
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    if os.environ.get("SHOTS"):
+        page.screenshot(path=f"{os.environ['SHOTS']}/by-number-{width}.png", full_page=True)

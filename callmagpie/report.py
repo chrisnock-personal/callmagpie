@@ -272,6 +272,78 @@ def analyse(records, tz, sla=20.0, mos_threshold=3.5, top=10, mask=False, intern
     return out
 
 
+def _group_row(name, g, threshold):
+    waits = stats(g["waits"])
+    mos = g["mos"]
+    return {"name": name, "calls": g["calls"], "answered": g["answered"], "missed": g["missed"],
+            "abandoned": g["abandoned"], "notAnswered": g["missed"] + g["abandoned"],
+            "medianWait": waits["median"] if waits else None, "p90Wait": waits["p90"] if waits else None,
+            "averageMos": round(sum(mos) / len(mos), 2) if mos else None,
+            "belowThreshold": sum(1 for m in mos if m < threshold), "withoutMos": g["noMos"]}
+
+
+def _merged(groups_):
+    out = {"calls": 0, "answered": 0, "missed": 0, "abandoned": 0, "waits": [], "mos": [], "noMos": 0}
+    for g in groups_:
+        for k in ("calls", "answered", "missed", "abandoned", "noMos"):
+            out[k] += g[k]
+        out["waits"] += g["waits"]
+        out["mos"] += g["mos"]
+    return out
+
+
+def groups(records, key_of, name_of, mos_threshold=3.5, top=10):
+    """Inbound calls split by one key (the number dialled, or the queue): calls, answered, not answered,
+    median and 90th percentile queue wait, average MOS. Worst first (not answered, then calls); the rest
+    is one "others" row. Calls with no key are left out; a value that is not in the export shows as "-"."""
+    rows = defaultdict(lambda: {"calls": 0, "answered": 0, "missed": 0, "abandoned": 0,
+                                "waits": [], "mos": [], "noMos": 0})
+    for r in records:
+        if r.get("callDirection") != "inbound":
+            continue
+        key = key_of(r)
+        if key is None:
+            continue
+        g = rows[key]
+        res = outcome(r)
+        g["calls"] += 1
+        if res in ("answered", "missed", "abandoned"):
+            g[res] += 1
+        q = (r.get("callSource") or {}).get("timeInQueueSeconds")
+        if q is not None:
+            g["waits"].append(q)
+        mos = (r.get("qos") or {}).get("mosScore")
+        if mos is None:
+            g["noMos"] += 1
+        else:
+            g["mos"].append(mos)
+    ordered = sorted(rows.items(), key=lambda kv: (-(kv[1]["missed"] + kv[1]["abandoned"]), -kv[1]["calls"], kv[0]))
+    out = [_group_row(name_of(k), g, mos_threshold) for k, g in ordered[:top]]
+    if len(ordered) > top:
+        out.append(_group_row("others", _merged([g for _, g in ordered[top:]]), mos_threshold))
+    return out
+
+
+def by_number_and_queue(records, mask=False, internal=r"\d{2,5}", mos_threshold=3.5, top=10):
+    """The inbound breakdown for --by-group and the web page: by number dialled, and by queue where the
+    export names one. Numbers are masked like the other lists; queue names only when they are numbers."""
+    internal = re.compile(internal)
+    hide = masker(mask, internal)
+    dialled = lambda r: (r.get("callSource") or {}).get("huntNumber") or "unknown"  # noqa: E731
+    queued = lambda r: (r.get("callSource") or {}).get("queueInfo") or None  # noqa: E731
+    out = {"destinations": groups(records, dialled, hide, mos_threshold, top)}
+    queues = groups(records, queued, lambda q: mask_text(q, mask, internal), mos_threshold, top)
+    if queues:
+        out["queues"] = queues
+    return out
+
+
+def _group_line(row):
+    mos = "-" if row["averageMos"] is None else f"{row['averageMos']:.2f}"
+    poor = f", {row['belowThreshold']} below threshold" if row["averageMos"] is not None else ""
+    return (f"  {row['name']}: {row['calls']} calls, {row['notAnswered']} not answered, "
+            f"median wait {dur(row['medianWait'])}, sound {mos}{poor}")
+
 def dur(seconds):
     if seconds is None:
         return "-"
@@ -334,6 +406,12 @@ def render(rep):
     if rep["topAnswerers"]:
         lines.append("Who handled most answered calls:")
         lines += [f"  {a['who']}: {a['calls']} calls, {dur(a['talkSeconds'])} talk" for a in rep["topAnswerers"]]
+    if "groups" in rep:
+        for label, rows in (("By number dialled, inbound", rep["groups"].get("destinations")),
+                            ("By queue, inbound", rep["groups"].get("queues"))):
+            if rows:
+                lines.append(label + ":")
+                lines += [_group_line(row) for row in rows]
     q = rep["quality"]
     if q["withMos"]:
         lines.append(f"Call quality: {q['belowThreshold']} of {q['withMos']} calls with MOS below "
