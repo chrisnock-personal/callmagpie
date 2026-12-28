@@ -6,6 +6,7 @@ from datetime import timezone
 
 from callmagpie.convert import convert
 from callmagpie.readers import FREESWITCH_COLUMNS, cucm_codec, cucm_quality
+from test_samples import validator
 
 QUEUE_COLUMNS = FREESWITCH_COLUMNS + ["cc_queue", "cc_agent", "cc_queue_joined_epoch", "cc_queue_answered_epoch",
                                       "read_rate", "write_rate"]
@@ -76,16 +77,29 @@ def cucm(row):
     return convert(io.StringIO(text), fmt="cucm", tz=timezone.utc)
 
 
-def test_cucm_codecs_on_the_record():
+def test_cucm_codecs_on_the_participants():
     rec = cucm("1,1,700,1798450000,5550101,1001,1001,1798450002,1798450062,60,16,16,"
                "SEP00000000000A,SEP00000000000B,4,11,00000000-0000-4000-8000-000000000021").records[0]
-    assert rec["codecs"] == {"caller": "G.711 u-law 64k", "callee": "G.729"}
+    assert "codecs" not in rec
+    caller, callee = rec["participants"]
+    assert caller["device"] == {"audioCodec": "G.711 u-law 64k"}
+    assert callee["device"] == {"audioCodec": "G.729"}
+
+
+def test_cucm_codecs_pass_the_schema():
+    rec = cucm("1,1,700,1798450000,5550101,1001,1001,1798450002,1798450062,60,16,16,"
+               "SEP00000000000A,SEP00000000000B,4,11,00000000-0000-4000-8000-000000000021").records[0]
+    page = {"data": [rec], "pagination": {"page": 1, "pageSize": 1, "totalPages": 1, "totalRecords": 1}}
+    assert [e.message for e in validator(True).iter_errors(page)] == []
 
 
 def test_cucm_no_media_side_is_named_and_missing_codec_is_absent():
     rec = cucm("1,1,701,1798450000,5550101,1001,1001,1798450002,1798450062,60,16,16,"
                "SEP00000000000A,SEP00000000000B,0,,00000000-0000-4000-8000-000000000022").records[0]
-    assert rec["codecs"] == {"caller": "no media"}
+    assert "codecs" not in rec
+    caller, callee = rec["participants"]
+    assert "device" not in caller or "audioCodec" not in caller["device"]  # "no media" is not a codec
+    assert "device" not in callee or "audioCodec" not in callee["device"]
 
 
 def test_cmr_concealment_keys_are_read_with_spaces_and_optional_keys():

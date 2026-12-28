@@ -130,6 +130,12 @@ def build_record(legs, opt):
         callee["deviceId"] = person["device"]
     if person and queue_legs:
         callee["group"] = queue_legs[0]["queue"]
+    # CUCM names each side's codec from its media capability. Open CDR keeps it per participant, on
+    # device.audioCodec. "no media" is not a codec, so that side gets no audioCodec.
+    codecs = next((leg["codecs"] for leg in legs if leg.get("codecs")), {})
+    for part, side in ((caller, "caller"), (callee, "callee")):
+        if codecs.get(side) and codecs[side] != "no media":
+            part["device"] = {"audioCodec": codecs[side]}
 
     events = []
     for leg in legs:
@@ -199,9 +205,6 @@ def build_record(legs, opt):
     qos = next((leg["qos"] for leg in legs if leg["qos"]), None)
     if qos:
         rec["qos"] = qos
-    codecs = next((leg["codecs"] for leg in legs if leg.get("codecs")), None)
-    if codecs:
-        rec["codecs"] = codecs
     p = opt["prefix"]
     vendor = {f"{p}.{k}": v for k, v in (target["raw"] or first["raw"]).items()}
     vendor.update({f"{p}.legs": len(legs), f"{p}.answeredBy": by})
