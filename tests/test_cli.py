@@ -367,3 +367,20 @@ def test_queue_wait_is_not_shown_as_ringing_time(file, run):
     assert code == 0
     assert "What rang     202: not answered\n" in out
     assert "Waiting in the queue" in out and "12s" in out
+
+
+# A caller reaches a menu extension: the menu (Background) answers on a channel that has a dialled party, and
+# the call ends with no agent reached. It must count as an IVR/announcement call, not as a person's answer (#30).
+MENU_ONLY = ('"","01632960011","9003","from-trunk","""Alex Example"" <01632960011>","PJSIP/trunk-00000001",'
+             '"PJSIP/9003-00000002","Background","menu-prompt","2026-07-14 09:05:00","2026-07-14 09:05:01",'
+             '"2026-07-14 09:06:05","65","64","ANSWERED","DOCUMENTATION","1784019900.1",""\n')
+
+
+def test_menu_only_call_is_counted_as_ivr_not_as_a_person(file, run):
+    second = MENU_ONLY.replace("09:05:00", "09:10:00").replace("09:05:01", "09:10:01").replace(
+        "09:06:05", "09:11:05").replace("1784019900.1", "1784019900.2")
+    code, out, _ = run(file(MENU_ONLY + second), "--tz", "UTC", "--json")
+    assert code == 0
+    report = json.loads(out)["report"]
+    assert report["inbound"]["systemOnly"] == 2 and report["inbound"]["answered"] == 0
+    assert report["topAnswerers"] == []

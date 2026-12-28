@@ -41,8 +41,14 @@ STATE_WORDS = {
 }
 STATE_WORDS = {w: s for s, words in STATE_WORDS.items() for w in words.split()}
 # ITU-T Q.850 cause values used by CUCM CDRs (and SIP gateways).
-Q850 = {"0": "", "16": "normal clearing", "17": "user busy", "18": "no user responding",
-        "19": "no answer", "21": "call rejected", "31": "normal, unspecified"}
+Q850 = {"0": "", "1": "unallocated number", "3": "no route to destination", "16": "normal clearing",
+        "17": "user busy", "18": "no user responding", "19": "no answer", "21": "call rejected",
+        "27": "destination out of order", "28": "invalid number format", "31": "normal, unspecified",
+        "34": "no circuit or channel available", "38": "network out of order", "41": "temporary failure",
+        "42": "switching equipment congested", "47": "resource unavailable", "57": "bearer capability not allowed",
+        "58": "bearer capability not available", "63": "service or option unavailable",
+        "65": "bearer capability not implemented", "79": "service not implemented",
+        "88": "incompatible destination", "102": "recovery on timer expiry", "127": "interworking, unspecified"}
 
 
 # ---------- time and small parsers ----------
@@ -249,7 +255,7 @@ def asterisk_leg(n, r, tz, fmt_time, warn, internal=None):
         src=src, srcname=(r.get("cnam") or name).strip(),
         dst=(r.get("dst") or "").strip(), did=(r.get("did") or "").strip(),
         context=context, app=app, disposition=disp, answered=answered,
-        person=answered and bool(dstch) and app.lower() != "voicemail", voicemail=app.lower() == "voicemail",
+        person=answered and bool(dstch) and app.lower() not in MENU_APPS, voicemail=app.lower() == "voicemail",
         agent=channel_ext(dstch), device=device(dstch), caller_device=device(r.get("channel")),
         queue=(r.get("lastdata") or "").split(",")[0].strip() if app.lower() == "queue" else "",
         raw=raw_fields(r))
@@ -262,6 +268,10 @@ def asterisk_leg(n, r, tz, fmt_time, warn, internal=None):
                                and leg["start"] and leg["answer"] <= leg["start"])
     return leg
 
+
+# Asterisk applications that play to the caller and never reach a person, even on a channel that has a dialled
+# party (a menu extension waits for keys on the same channel). They answer as system, not as a person.
+MENU_APPS = {"voicemail", "background", "waitexten", "read", "readexten", "playback", "answer", "playtones", "announce", "perl"}
 
 QUEUE_EXITS = {"ABANDON": 2, "EXITWITHTIMEOUT": 2, "EXITEMPTY": 2, "EXITWITHKEY": 3}
 
@@ -347,7 +357,8 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
     mos = num(r.get("rtp_audio_in_mos"))
     callee = (r.get("callee_id_number") or "").strip()
     dst = (r.get("destination_number") or "").strip()
-    return new_leg(
+    cancel = (r.get("cc_cancel_reason") or "").strip().upper()  # why the queue let go of the call (mod_callcenter)
+    leg = new_leg(
         n, id=uid, group=uid, links=[bleg] if bleg else [], parent=parent if parent != uid else "", start=t[0],
         answer=(t[1] or t[0]) if answered else None, end=t[2], talk=bill if answered else 0.0,
         src=(r.get("caller_id_number") or "").strip(), srcname=(r.get("caller_id_name") or "").strip(),
@@ -357,6 +368,8 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
         agent=callee if callee and callee != (r.get("caller_id_number") or "").strip() else (dst if person else ""),
         queue=queue, queueWait=(q_left - joined).total_seconds() if joined and q_left else None,
         qos={"mosScore": mos} if mos and 1.0 <= mos <= 5.0 else {}, raw=raw_fields(r))
+    leg["cancelReason"] = cancel
+    return leg
 
 
 # CUCM device names. Phones use the model prefix and the MAC address (SEP + 12 hex digits for
@@ -423,7 +436,10 @@ def cucm_leg(n, r, tz, fmt_time, warn):
     elif answered:
         disp = "answered"
     else:
-        disp = "user busy" if "17" in causes else "no answer"
+        # Name the cause when CUCM gives one (unallocated number, no circuit, ...) instead of "no answer" for all.
+        named = [c for c in ((r.get("destCause_value") or "").strip(), (r.get("origCause_value") or "").strip())
+                 if c not in ("", "0", "16", "17") and c in Q850]
+        disp = "user busy" if "17" in causes else (Q850[named[0]] if named else "no answer")
         if (r.get("origCause_value") or "").strip() == "16":
             disp += " (caller hung up)"
     orig_dn = (r.get("originalCalledPartyNumber") or "").strip()
