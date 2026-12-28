@@ -27,7 +27,9 @@ VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition"
                  "origCause_value", "destCause_value", "origDeviceName", "destDeviceName", "huntPilotDN",
                  "lastRedirectDn", "origCallTerminationOnBehalfOf", "destCallTerminationOnBehalfOf",
                  "origCalledPartyRedirectReason", "lastRedirectRedirectReason", "joinOnBehalfOf",
-                 "origCalledPartyRedirectOnBehalfOf", "lastRedirectRedirectOnBehalfOf", "totalWaitTimeInQueue")
+                 "origCalledPartyRedirectOnBehalfOf", "lastRedirectRedirectOnBehalfOf", "totalWaitTimeInQueue",
+                 "read_rate", "write_rate", "original_read_codec", "cc_agent_type", "cc_side",
+                 "origMediaCap_payloadCapability", "destMediaCap_payloadCapability")
 DISPOSITIONS = {"ANSWERED", "NO ANSWER", "BUSY", "FAILED", "CONGESTION"}
 STATES = ("ongoing", "ended", "missed", "abandoned")
 DIRECTIONS = ("inbound", "outbound", "internal", "unknown")
@@ -50,6 +52,24 @@ Q850 = {"0": "", "1": "unallocated number", "3": "no route to destination", "16"
         "58": "bearer capability not available", "63": "service or option unavailable",
         "65": "bearer capability not implemented", "79": "service not implemented",
         "88": "incompatible destination", "102": "recovery on timer expiry", "127": "interworking, unspecified"}
+
+
+# CUCM payloadCapability values (origMediaCap / destMediaCap). 0 means no media.
+CUCM_CODECS = {"2": "G.711 A-law 64k", "3": "G.711 A-law 56k", "4": "G.711 u-law 64k", "5": "G.711 u-law 56k",
+               "6": "G.722 64k", "7": "G.722 56k", "8": "G.722 48k", "11": "G.729", "12": "G.729 Annex A",
+               "15": "G.729 Annex B", "16": "G.729 Annex A+B", "18": "GSM full rate", "19": "GSM half rate",
+               "20": "GSM enhanced full rate", "82": "G.726 32k", "83": "G.726 24k", "84": "G.726 16k",
+               "86": "iLBC", "89": "iSAC", "90": "Opus"}
+
+
+def cucm_codec(value):
+    """A CUCM payloadCapability value as a name; unknown numbers stay visible as 'codec N'."""
+    v = (value or "").strip()
+    if not v:
+        return ""
+    if v == "0":
+        return "no media"
+    return CUCM_CODECS.get(v, f"codec {v}")
 
 
 # ---------- time and small parsers ----------
@@ -338,6 +358,15 @@ FS_CANCEL = {"ORIGINATOR_CANCEL"}
 FS_BUSY = {"USER_BUSY"}
 
 
+def fs_agent(r, person, callee, dst):
+    """The agent of a mod_callcenter call. cc_agent is an opaque agent name (the example is
+    1000@default); the part before @ is shown. It is used only for an answered agent leg."""
+    cc = (r.get("cc_agent") or "").strip()
+    if cc and person:
+        return cc.split("@", 1)[0].strip() or cc
+    return callee if callee and callee != (r.get("caller_id_number") or "").strip() else (dst if person else "")
+
+
 def freeswitch_leg(n, r, tz, fmt_time, warn):
     """FreeSWITCH mod_cdr_csv (default 'example' template, or --columns with
     the variable names of your template)."""
@@ -373,7 +402,7 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
         dst=dst, context=(r.get("context") or "").strip(), app=app,
         disposition=cause + (" (caller hung up)" if gave_up and not answered and not parent else ""),
         answered=answered, person=person, voicemail=voicemail,
-        agent=callee if callee and callee != (r.get("caller_id_number") or "").strip() else (dst if person else ""),
+        agent=fs_agent(r, person, callee, dst),
         queue=queue, queueWait=(q_left - joined).total_seconds() if joined and q_left else None,
         qos={"mosScore": mos} if mos and 1.0 <= mos <= 5.0 else {}, raw=raw_fields(r))
     leg["cancelReason"] = cancel
@@ -481,8 +510,33 @@ def cucm_leg(n, r, tz, fmt_time, warn):
         queue=(r.get("huntPilotDN") or "").strip(),
         queueWait=num(r.get("totalWaitTimeInQueue")) if queued else None,
         direction=cucm_direction(orig_kind, dest_kind), raw=raw_fields(r),
+        codecs=cucm_codecs(r),
         end_calculated=end_calculated, redirected=forwarded, split=split,
         cucm_ids={(key_cm, (r.get(k) or "").strip()) for k in ("origLegCallIdentifier", "destLegIdentifier")})
+
+
+def cucm_codecs(r):
+    """{'caller': ..., 'callee': ...} from the media capability of each side, only the sides that have one."""
+    out = {}
+    for side, col in (("caller", "origMediaCap_payloadCapability"), ("callee", "destMediaCap_payloadCapability")):
+        name = cucm_codec(r.get(col))
+        if name:
+            out[side] = name
+    return out
+
+
+def concealment(vq):
+    """CMR concealment from varVQMetrics: CCR (cumulative ratio, 0 to 1), CS (concealed seconds),
+    SCS (severely concealed seconds). Each key is optional and kept only when it is a sane number."""
+    out = {}
+    ccr = num(vq.get("CCR"))
+    if ccr is not None and 0.0 <= ccr <= 1.0:
+        out["concealmentRatio"] = round(ccr, 4)
+    for key, name in (("CS", "concealedSeconds"), ("SCS", "severelyConcealedSeconds")):
+        v = num(vq.get(key))
+        if v is not None and v >= 0:
+            out[name] = v
+    return out
 
 
 def cucm_quality(f):
@@ -490,10 +544,10 @@ def cucm_quality(f):
     from varVQMetrics (MLQKav, else MLQK); loss from packet counts."""
     out = {}
     for _, r in read_rows(f, "cucm"):
-        vq = dict(p.split("=", 1) for p in (r.get("varVQMetrics") or "").split(";") if "=" in p)
+        vq = dict((k.strip(), v.strip()) for k, v in (p.split("=", 1) for p in (r.get("varVQMetrics") or "").split(";") if "=" in p))
         mos = num(vq.get("MLQKav")) or num(vq.get("MLQK"))
         lost, got = num(r.get("numberPacketsLost")) or 0, num(r.get("numberPacketsReceived")) or 0
-        q = {"mosScore": mos if mos and 1.0 <= mos <= 5.0 else None, "jitterMs": num(r.get("jitter")),
+        q = {**concealment(vq), "mosScore": mos if mos and 1.0 <= mos <= 5.0 else None, "jitterMs": num(r.get("jitter")),
              "latencyMs": num(r.get("latency")),
              "packetLossPercent": round(100.0 * lost / (lost + got), 2) if lost >= 0 and lost + got > 0 else None}
         key = (cucm_call_key(r), (r.get("callIdentifier") or "").strip())

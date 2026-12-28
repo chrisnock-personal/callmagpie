@@ -199,6 +199,9 @@ def build_record(legs, opt):
     qos = next((leg["qos"] for leg in legs if leg["qos"]), None)
     if qos:
         rec["qos"] = qos
+    codecs = next((leg["codecs"] for leg in legs if leg.get("codecs")), None)
+    if codecs:
+        rec["codecs"] = codecs
     p = opt["prefix"]
     vendor = {f"{p}.{k}": v for k, v in (target["raw"] or first["raw"]).items()}
     vendor.update({f"{p}.legs": len(legs), f"{p}.answeredBy": by})

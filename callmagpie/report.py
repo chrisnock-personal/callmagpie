@@ -417,7 +417,10 @@ def render(rep):
         lines.append(f"Call quality: {q['belowThreshold']} of {q['withMos']} calls with MOS below "
                      f"{q['threshold']}; worst:")
         for w in q["worst"]:
-            extra = ", ".join(f"{k} {v}" for k, v in w.items() if k not in ("callId", "mos", "start"))
+            # concealment (#33) stays in the data; the text line keeps its existing wording
+            extra = ", ".join(f"{k} {v}" for k, v in w.items()
+                              if k not in ("callId", "mos", "start", "concealmentRatio", "concealedSeconds",
+                                           "severelyConcealedSeconds"))
             lines.append(f"  MOS {w['mos']}  {w['callId']}  {w['start']}" + (f"  ({extra})" if extra else ""))
     for n in rep["notes"]:
         lines.append(f"Note: {n}")
