@@ -309,7 +309,10 @@ def test_no_network_module_is_imported():
         if path.name == "web.py":
             continue  # it listens for the browser; test_web.py checks that it calls nobody
         text = path.read_text(encoding="utf-8")
-        assert not [m for m in ("import socket", "import urllib", "import http", "import ssl", "sqlite3") if m in text]
+        banned = ("import socket", "import urllib", "import http", "import ssl")
+        if path.name != "readers.py":  # readers.py reads a mod_cdr_sqlite file in memory (never written)
+            banned += ("sqlite3",)
+        assert not [m for m in banned if m in text]
 
 
 # ---------- a column map: who answered, and a phone in a queue that rang unanswered ----------

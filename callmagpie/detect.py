@@ -13,7 +13,10 @@ from .readers import (ASTERISK_COLUMNS, DISPOSITIONS, FREESWITCH_COLUMNS, parse_
 
 NAMES = {"asterisk": "Asterisk Master.csv", "asterisk-db": "Asterisk CDR table (FreePBX)",
          "freeswitch": "FreeSWITCH mod_cdr_csv", "cucm": "Cisco Unified CM CDR",
-         "csv": "a CSV file, with your column map"}
+         "csv": "a CSV file, with your column map",
+         "freeswitch-json": "FreeSWITCH mod_cdr_json (unverified: no real export checked yet)",
+         "freeswitch-xml": "FreeSWITCH mod_cdr_xml (unverified: no real export checked yet)",
+         "freeswitch-sqlite": "FreeSWITCH mod_cdr_sqlite (unverified: no real export checked yet)"}
 SAMPLE_ROWS = 50
 UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 UNIQUEID = re.compile(r"(.+-)?\d{9,11}\.\d+")
@@ -75,6 +78,10 @@ def detect(text, delimiter=None, columns=None):
         if "disposition" in columns:
             return Guess("asterisk", "--columns names Asterisk fields")
         return Guess(None, "--columns does not show which phone system wrote the file")
+    if text.lstrip()[:1] in ("{", "[") and '"variables"' in text[:20000] and '"caller' in text[:20000]:
+        return Guess("freeswitch-json", "its records have FreeSWITCH's variables and caller profile (mod_cdr_json)")
+    if text.lstrip()[:1] == "<" and "<cdr" in text[:2000] and "<variables>" in text:
+        return Guess("freeswitch-xml", "its records have FreeSWITCH's variables section (mod_cdr_xml)")
     if text.lstrip()[:1] in ("{", "["):
         return Guess(None, "this looks like JSON, and CallMagpie reads text tables (CSV) only", True)
     rows = first_rows(text, delimiter)

@@ -5,7 +5,7 @@ import re
 from datetime import timedelta, timezone
 from typing import NamedTuple
 
-from .readers import (DIRECTIONS, FORMATS, MAP_KEYS, READERS, STATES, apply_queue_log,
+from .readers import (DIRECTIONS, FORMATS, FS_STRUCTURED, MAP_KEYS, READERS, STATES, apply_queue_log, base_format,
                       asterisk_queue_log, cucm_quality, generic_leg, iso, merge_asterisk_local_pairs,
                       parse_time, read_header, read_rows)
 
@@ -328,7 +328,7 @@ def convert(f, fmt="asterisk", cmap=None, states=None, tz=timezone.utc, time_for
         leg["group"] = leg["group"] or f"row-{n}"
         if vm and leg["answered"] and any(vm.fullmatch(leg[k] or "") for k in ("agent", "dst", "device")):
             leg.update(voicemail=True, person=False)
-        if (fmt == "freeswitch" and "bleg_uuid" not in row and leg["answered"]
+        if (base_format(fmt) == "freeswitch" and "bleg_uuid" not in row and leg["answered"]
                 and not (leg["person"] or leg["voicemail"] or leg["queue"])):
             no_bleg_column += 1
         found = [qos[k] for k in leg.pop("cucm_ids", ()) if k in qos]
@@ -353,6 +353,8 @@ def convert(f, fmt="asterisk", cmap=None, states=None, tz=timezone.utc, time_for
     names = {"asterisk": "Asterisk", "asterisk-db": "Asterisk", "freeswitch": "FreeSWITCH", "cucm": "Cisco UCM"}
     vendor = {"asterisk": "org.asterisk", "asterisk-db": "org.asterisk", "freeswitch": "org.freeswitch",
               "cucm": "com.cisco.ucm"}
+    names.update({f: "FreeSWITCH" for f in FS_STRUCTURED})
+    vendor.update({f: "org.freeswitch" for f in FS_STRUCTURED})
     opt = {"pbx": pbx, "internal": internal_re, "source_id": source_id,
            "queue_answers": fmt.startswith("asterisk"),
            "queue_answers_from_log": bool(queue_log),

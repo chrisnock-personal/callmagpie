@@ -6,8 +6,12 @@ only.
 """
 import csv
 import io
+import json
 import math
 import re
+import sqlite3
+import xml.etree.ElementTree as ET
+from urllib.parse import unquote
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -19,7 +23,10 @@ ASTERISK_COLUMNS = ("accountcode src dst dcontext clid channel dstchannel lastap
 FREESWITCH_COLUMNS = ("caller_id_name caller_id_number destination_number context start_stamp "
                       "answer_stamp end_stamp duration billsec hangup_cause uuid bleg_uuid accountcode "
                       "read_codec write_codec").split()
-FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv")
+# FreeSWITCH logs written by mod_cdr_json, mod_cdr_xml and mod_cdr_sqlite. Each record is read into the same
+# variable names as mod_cdr_csv, so they reuse the FreeSWITCH reader. Not yet checked against real exports.
+FS_STRUCTURED = ("freeswitch-json", "freeswitch-xml", "freeswitch-sqlite")
+FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED
 NO_HEADER = ("asterisk", "freeswitch")
 VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition", "amaflags",
                  "userfield", "did", "recordingfile", "peeraccount", "sequence",
@@ -171,10 +178,99 @@ def sniff_delimiter(sample):
     return max(",\t;|", key=first.count) if first else ","
 
 
+def base_format(fmt):
+    """The reader family: the FreeSWITCH formats share one reader."""
+    return "freeswitch" if fmt in FS_STRUCTURED else fmt
+
+
+def flatten_record(variables, profile, decode=False):
+    """One record as a flat dict of names. The channel variables win; the caller profile fills
+    the caller and destination names when the variables do not have them. `decode` undoes the
+    URL encoding FreeSWITCH puts on values in mod_cdr_json and mod_cdr_xml (%20 for a space)."""
+    def text(v):
+        v = "" if v is None else str(v)
+        return unquote(v) if decode else v
+    row = {k: text(v) for k, v in (profile or {}).items() if not isinstance(v, (dict, list))}
+    row.update({k: text(v) for k, v in (variables or {}).items() if not isinstance(v, (dict, list))})
+    return row
+
+
+def json_records(text):
+    """mod_cdr_json writes one JSON object per call, one after another or in a list."""
+    dec, pos, out = json.JSONDecoder(), 0, []
+    text = text.strip()
+    while pos < len(text):
+        obj, pos = dec.raw_decode(text, pos)
+        out.extend(obj if isinstance(obj, list) else [obj])
+        while pos < len(text) and text[pos] in " \t\r\n,":
+            pos += 1
+    return out
+
+
+def fs_json_row(obj):
+    profile = ((obj.get("callflow") or [{}])[0] or {}).get("caller_profile") or {}
+    return flatten_record(obj.get("variables") or {}, profile, decode=True)
+
+
+def xml_records(text):
+    """mod_cdr_xml writes one <cdr> element per call; they are wrapped in one root to parse."""
+    text = re.sub(r"<\?xml[^>]*\?>", "", text)
+    root = ET.fromstring("<cdrs>" + text + "</cdrs>")
+    out = []
+    for cdr in root.iter("cdr"):
+        variables = {kid.tag: kid.text or "" for box in cdr.iter("variables") for kid in box}
+        # The first call flow's own caller profile, as the JSON reader does. Nested originator
+        # or originatee profiles are deeper down and must not override the call's names.
+        flow = cdr.find("callflow")
+        box = flow.find("caller_profile") if flow is not None else None
+        profile = {kid.tag: kid.text or "" for kid in box} if box is not None else {}
+        out.append(flatten_record(variables, profile, decode=True))
+    return out
+
+
+def sqlite_records(data):
+    """mod_cdr_sqlite keeps one row per call in a table named cdr; its columns are the variable names."""
+    con = sqlite3.connect(":memory:")
+    try:
+        if not hasattr(con, "deserialize"):  # added in Python 3.11
+            raise ValueError("reading an SQLite file needs Python 3.11 or newer; export the rows as CSV instead")
+        con.deserialize(data)
+        con.row_factory = sqlite3.Row
+        names = [r[0] for r in con.execute("select name from sqlite_master where type='table'")]
+        table = "cdr" if "cdr" in names else (names[0] if names else None)
+        if table is None:
+            return []
+        return [{k: ("" if r[k] is None else str(r[k])) for k in r.keys()}
+                for r in con.execute(f'select * from "{table}"')]
+    finally:
+        con.close()
+
+
+def sqlite_to_json(data):
+    """The rows of a mod_cdr_sqlite database file as JSON text, so the readers take one path."""
+    try:
+        return json.dumps(sqlite_records(data))
+    except sqlite3.Error as e:
+        raise ValueError(str(e)) from None
+
+
+def structured_rows(text, fmt):
+    if fmt == "freeswitch-json":
+        return [fs_json_row(o) for o in json_records(text)]
+    if fmt == "freeswitch-xml":
+        return xml_records(text)
+    return json.loads(text)  # freeswitch-sqlite: rows already read by sqlite_to_json
+
+
 def read_rows(f, fmt, columns=None, delimiter=None):
     """Yield (row number, {column: value}). Headerless formats use columns or
     the format's default order; others read the header row."""
     text = f.read()
+    if fmt in FS_STRUCTURED:
+        for n, rec in enumerate(structured_rows(text, fmt), 1):
+            if rec:
+                yield n, rec
+        return
     # Parse the text itself, not its lines: a quoted field may hold a line break (#33 follow-up).
     rows = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter or sniff_delimiter(text))
     header = None
@@ -687,4 +783,4 @@ def merge_asterisk_local_pairs(legs, warn):
 
 
 READERS = {"asterisk": asterisk_leg, "asterisk-db": asterisk_leg, "freeswitch": freeswitch_leg,
-           "cucm": cucm_leg}
+           "cucm": cucm_leg, **{f: freeswitch_leg for f in FS_STRUCTURED}}
