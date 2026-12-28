@@ -272,7 +272,7 @@
     {
      "eventTime": "2026-07-14T09:00:00.000Z",
      "eventType": "connected",
-     "detail": "answered by 5000"
+     "detail": "answered by menu"
     },
     {
      "eventTime": "2026-07-14T09:01:10.000Z",

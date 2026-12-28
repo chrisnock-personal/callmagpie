@@ -140,15 +140,18 @@ def build_record(legs, opt):
     events = []
     for leg in legs:
         dest = leg["device"] or leg["dst"] or "unknown"
+        # A voicemail or menu answered, not a phone: say so instead of its extension.
+        who = "voicemail" if leg["voicemail"] else (
+            "menu" if not leg["person"] and not leg["queue"] and leg["answered"] else dest)
         events.append({"eventTime": iso(leg["start"]), "eventType": "ringing", "participantId": "p1",
                        "detail": f"to {dest}" + (f" via {leg['app']}" if leg["app"] else "") +
                        (f" (queue {leg['queue']})" if leg["queue"] else "")})
         if leg["answered"] and leg.get("answer") is not None and not (system_first and leg is person):
             events.append({"eventTime": iso(leg["answer"]), "eventType": "connected",
-                           "detail": f"answered by {dest}"})
+                           "detail": f"answered by {who}"})
         elif leg["answered"]:
             events.append({"eventTime": iso(leg["start"]), "eventType": "connected",
-                           "detail": f"answered by {dest} (answer time unknown)"})
+                           "detail": f"answered by {who} (answer time unknown)"})
         elif leg["disposition"] or not leg["state"]:
             events.append({"eventTime": iso(leg["end"]), "eventType": "missed",
                            "detail": f"{dest}: {leg['disposition'] or 'not answered'}"})

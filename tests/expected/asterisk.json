@@ -400,7 +400,7 @@
     {
      "eventTime": "2026-07-14T09:40:20.000Z",
      "eventType": "connected",
-     "detail": "answered by vmu201"
+     "detail": "answered by voicemail"
     },
     {
      "eventTime": "2026-07-14T09:41:05.000Z",
@@ -459,7 +459,7 @@
     {
      "eventTime": "2026-07-14T10:40:00.000Z",
      "eventType": "connected",
-     "detail": "answered by s"
+     "detail": "answered by menu"
     },
     {
      "eventTime": "2026-07-14T10:40:35.000Z",
