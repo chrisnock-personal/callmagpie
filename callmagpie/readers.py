@@ -279,9 +279,6 @@ def asterisk_leg(n, r, tz, fmt_time, warn, internal=None):
     return leg
 
 
-# Asterisk applications that play to the caller and never reach a person, even on a channel that has a dialled
-# party (a menu extension waits for keys on the same channel). They answer as system, not as a person.
-
 QUEUE_EXITS = {"ABANDON": 2, "EXITWITHTIMEOUT": 2, "EXITEMPTY": 2, "EXITWITHKEY": 3}
 
 

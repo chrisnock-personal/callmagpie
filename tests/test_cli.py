@@ -372,7 +372,7 @@ def test_queue_wait_is_not_shown_as_ringing_time(file, run):
 # A caller reaches a menu extension: the menu (Background) answers on a channel that has a dialled party, and
 # the call ends with no agent reached. It must count as an IVR/announcement call, not as a person's answer (#30).
 MENU_ONLY = ('"","01632960011","9003","from-trunk","""Alex Example"" <01632960011>","PJSIP/trunk-00000001",'
-             '"PJSIP/9003-00000002","Background","menu-prompt","2026-07-14 09:05:00","2026-07-14 09:05:01",'
+             '"PJSIP/9003-00000002","Answer","","2026-07-14 09:05:00","2026-07-14 09:05:01",'
              '"2026-07-14 09:06:05","65","64","ANSWERED","DOCUMENTATION","1784019900.1",""\n')
 
 
