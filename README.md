@@ -1,14 +1,49 @@
 # CallMagpie
 
-A one-shot call record analyser. Give it one call record or a whole export from a phone system, and read the result.
+**A one-shot call record analyser. Give it one call, or a whole export from a phone system, and read what happened. Nothing is kept.**
 
-**Status: the web page and the command line work.** More phone systems are next, see [PLAN.md](./PLAN.md).
+![The CallMagpie start page: drop a call records file or paste rows](docs/images/01-start.png)
 
-```text
-call record(s)  --->  match columns, confirm  --->  read the result
-```
+Phone systems can export their call records, but the files are hard to read. One call can be spread over several rows, the columns differ from system to system, and "answered" may only mean that a menu picked up. CallMagpie puts the rows back together into calls, says how each one ended, and shows its working.
 
-Nothing is kept: no database, no accounts, no history, no network calls. To store calls and follow trends, export the result as [Open CDR](https://github.com/chrisnock-personal/open-cdr-project) and load it into a tool that reads it.
+## What it answers
+
+| Question | What you get |
+|---|---|
+| **How did we do?** | Incoming calls answered, given up or rung out, typical time to answer and talk time, busy hours, who answered and top callers |
+| **Where is the trouble?** | Results by number dialled, queue and trunk (the line the call came in on), where the export names them |
+| **Who never got through?** | Callers who went unanswered and after that neither got through nor were phoned, with CSV export |
+| **Did we miss calls while open?** | Missed incoming calls split into in and out of opening hours |
+| **Is it getting better?** | Two periods side by side: missed calls, answer rate, waits and sound score |
+| **What happened on this call?** | One call step by step, from the first ring to the hang-up |
+
+- **Phone systems:** Asterisk, FreePBX, FreeSWITCH and Cisco Unified CM files are recognised from their contents. Any other CSV works once you match its columns.
+- **Two ways to use it:** a web page on your own computer, or the command line.
+- **Take it with you:** a printable report, JSON, or [Open CDR](https://github.com/chrisnock-personal/open-cdr-project) records.
+- **Private:** no database, accounts or history, and no calls to other services.
+- **Honest about gaps:** estimates are labelled and missing data is named. It does not guess a file's format.
+
+**Status:** the web page and the command line work. More phone systems are next, see [PLAN.md](./PLAN.md).
+
+## Screenshots
+
+All names and numbers shown are made up.
+
+**Match the columns** of an unknown file. The guesses to check are marked.
+
+![Matching the columns of an unknown CSV](docs/images/02-match-columns.png)
+
+**The report** for a whole export.
+
+![The report: how calls ended, busy hours, waiting, who answered and every call](docs/images/03-report.png)
+
+**One call**, step by step.
+
+![One answered call, from ringing to hang-up](docs/images/04-call-step.png)
+
+**On a phone, and in the light theme.**
+
+<img src="docs/images/05-report-phone.png" width="300" alt="The report on a phone"> <img src="docs/images/06-report-light.png" width="480" alt="The report in the light theme">
 
 ## Install
 
