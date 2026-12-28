@@ -25,6 +25,7 @@ from zoneinfo import available_timezones
 from . import __version__, pages
 from .callview import describe
 from .cli import decode, sample_values, uneven_rows
+from .compare import compare, figures
 from .convert import Calls, check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
 from .match import column_values, guess_map, guess_outcome, reads, time_formats
@@ -33,7 +34,7 @@ from .readers import MAP_KEYS, STATES, map_state, parse_time, parse_tz, read_hea
 LIMIT_MB = 10
 LIMIT = LIMIT_MB * 1024 * 1024
 SETTINGS_LIMIT = 256 * 1024
-FILES = ("calls", "queueLog", "cmr")
+FILES = ("calls", "queueLog", "cmr", "callsB")
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
                                "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -261,8 +262,33 @@ def describe_call(r, wanted, mask=False):
     return describe(rec, r.calls.steps[wanted], r.tz, mask, r.internal)
 
 
+def compare_step(s, data):
+    """The compare screen, with what changed once both files are there. Each is read and let go in turn."""
+    sides, formats = [], []
+    for name, key in (("Period A", "calls"), ("Period B", "callsB")):
+        if key not in data or len(data) < 2:
+            continue
+        try:
+            one = {"calls": data[key]}
+            if recognise(s, one)[1] is None:
+                raise Problem("we do not know this file format. Open the file on the first screen, match its columns, "
+                              "save the column map, then load it here.")
+            r = read(dict(s), one)
+        except (ValueError, csv.Error) as e:
+            raise Problem(f"{name}: {pages.sentence(str(e))}") from None
+        sides.append(figures(r.calls.records, r.tz, r.internal))
+        formats.append(r.format)
+    result = compare(*sides) if len(sides) == 2 else None
+    if result and formats[0] != formats[1]:
+        result["notes"].append("The files come from different phone systems, which may record outcomes differently.")
+    return {"step": 4 if result else 1, "narrow": not result, "settings": kept(s),
+            "html": pages.compare_screen(result, LIMIT_MB)}
+
+
 def step(s, data):
     """The next screen: {step, html, settings} and, for the result, the calls."""
+    if s["step"] == "compare":
+        return compare_step(s, data)
     if s["step"] == "start":
         fmt = recognise(s, data)[1]
         s["step"] = "confirm" if fmt else "match"

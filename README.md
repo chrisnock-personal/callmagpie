@@ -30,6 +30,8 @@ Without installing: `python3 -m callmagpie.web` or `python3 -m callmagpie FILE` 
 3. Confirm the first few calls, the time zone and the settings.
 4. Read the result. Click a call to see it step by step.
 
+**Compare two periods** (on the first screen): add two exports and see what changed in missed calls, answer rate, waits and sound score, with per-day figures when the periods differ in length. Up to 10 MB together. A figure a file cannot give reads "not known".
+
 You can download the report (one page that prints well), the Open CDR JSON and, for your own CSV, the column map to load next time.
 
 In a container:
@@ -58,6 +60,7 @@ callmagpie Master.csv --tz Europe/London --list                # the calls and t
 callmagpie Master.csv --tz Europe/London --call 1784019900.11  # one call, step by step
 callmagpie - --tz Europe/London                                # paste records, then Ctrl-D
 callmagpie Master.csv --mask                                   # hide outside numbers
+callmagpie november.csv --compare december.csv                 # what changed between two periods
 callmagpie Master.csv --json -o report.json                    # the report as JSON
 callmagpie Master.csv --open-cdr calls.json                    # also write all calls as Open CDR
 ```
