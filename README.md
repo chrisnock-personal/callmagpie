@@ -30,6 +30,8 @@ Without installing: `python3 -m callmagpie.web` or `python3 -m callmagpie FILE` 
 3. Confirm the first few calls, the time zone and the settings.
 4. Read the result. Click a call to see it step by step.
 
+The result lists **missed callers never called back**: callers who went unanswered and after that neither got through nor were phoned (any outgoing call counts). Numbers are matched on their last 9 digits, so `+44 7700 900123` and `07700 900123` are one number. Calls after the end of the file are not seen. You can show the last 7 days of the file or all of it, and export the list as CSV.
+
 You can download the report (one page that prints well), the Open CDR JSON and, for your own CSV, the column map to load next time.
 
 In a container:
