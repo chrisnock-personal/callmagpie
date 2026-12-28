@@ -11,6 +11,7 @@ import math
 import re
 import sqlite3
 import xml.etree.ElementTree as ET
+from urllib.parse import unquote
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -182,12 +183,15 @@ def base_format(fmt):
     return "freeswitch" if fmt in FS_STRUCTURED else fmt
 
 
-def flatten_record(variables, profile):
+def flatten_record(variables, profile, decode=False):
     """One record as a flat dict of names. The channel variables win; the caller profile fills
-    the caller and destination names when the variables do not have them."""
-    row = {k: ("" if v is None else str(v)) for k, v in (profile or {}).items() if not isinstance(v, (dict, list))}
-    row.update({k: ("" if v is None else str(v)) for k, v in (variables or {}).items()
-                if not isinstance(v, (dict, list))})
+    the caller and destination names when the variables do not have them. `decode` undoes the
+    URL encoding FreeSWITCH puts on values in mod_cdr_json and mod_cdr_xml (%20 for a space)."""
+    def text(v):
+        v = "" if v is None else str(v)
+        return unquote(v) if decode else v
+    row = {k: text(v) for k, v in (profile or {}).items() if not isinstance(v, (dict, list))}
+    row.update({k: text(v) for k, v in (variables or {}).items() if not isinstance(v, (dict, list))})
     return row
 
 
@@ -205,7 +209,7 @@ def json_records(text):
 
 def fs_json_row(obj):
     profile = ((obj.get("callflow") or [{}])[0] or {}).get("caller_profile") or {}
-    return flatten_record(obj.get("variables") or {}, profile)
+    return flatten_record(obj.get("variables") or {}, profile, decode=True)
 
 
 def xml_records(text):
@@ -215,8 +219,12 @@ def xml_records(text):
     out = []
     for cdr in root.iter("cdr"):
         variables = {kid.tag: kid.text or "" for box in cdr.iter("variables") for kid in box}
-        profile = {kid.tag: kid.text or "" for box in cdr.iter("caller_profile") for kid in box}
-        out.append(flatten_record(variables, profile))
+        # The first call flow's own caller profile, as the JSON reader does. Nested originator
+        # or originatee profiles are deeper down and must not override the call's names.
+        flow = cdr.find("callflow")
+        box = flow.find("caller_profile") if flow is not None else None
+        profile = {kid.tag: kid.text or "" for kid in box} if box is not None else {}
+        out.append(flatten_record(variables, profile, decode=True))
     return out
 
 

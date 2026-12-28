@@ -80,8 +80,6 @@ def detect(text, delimiter=None, columns=None):
         return Guess(None, "--columns does not show which phone system wrote the file")
     if text.lstrip()[:1] in ("{", "[") and '"variables"' in text[:20000] and '"caller' in text[:20000]:
         return Guess("freeswitch-json", "its records have FreeSWITCH's variables and caller profile (mod_cdr_json)")
-    if text.lstrip()[:1] == "[" and '"caller_id_number"' in text[:20000] and '"hangup_cause"' in text[:20000]:
-        return Guess("freeswitch-sqlite", "its rows have FreeSWITCH's call variables (mod_cdr_sqlite)")
     if text.lstrip()[:1] == "<" and "<cdr" in text[:2000] and "<variables>" in text:
         return Guess("freeswitch-xml", "its records have FreeSWITCH's variables section (mod_cdr_xml)")
     if text.lstrip()[:1] in ("{", "["):

@@ -91,3 +91,51 @@ def test_json_holding_several_calls_reads_each_call(files, run):
     code, out, err = run(files / "two.json", "--tz", "UTC", "--json")
     assert code == 0, err
     assert json.loads(out)["report"]["records"] == 2
+
+
+def encoded_variables():
+    # mod_cdr_json and mod_cdr_xml URL-encode the values: a space is %20 and a colon is %3A.
+    from urllib.parse import quote
+    return {k: quote(v, safe="") for k, v in VARIABLES.items()}
+
+
+def test_url_encoded_json_and_xml_read_the_same_call_as_plain_values(files, run):
+    plain, _ = call_of(run, files / "call.json")
+    encoded = json.loads(as_json())
+    encoded["variables"] = encoded_variables()
+    encoded["callflow"][0]["caller_profile"]["caller_id_name"] = "Test%20Caller"
+    (files / "encoded.json").write_text(json.dumps(encoded), encoding="utf-8")
+    body = "".join(f"<{k}>{v}</{k}>" for k, v in encoded_variables().items())
+    (files / "encoded.xml").write_text(
+        '<?xml version="1.0"?>\n<cdr core-uuid="00000000-0000-4000-8000-0000000000aa">\n'
+        f"<variables>{body}</variables>\n</cdr>\n", encoding="utf-8")
+    json_call, _ = call_of(run, files / "encoded.json")
+    xml_call, _ = call_of(run, files / "encoded.xml")
+    assert json_call == plain
+    assert xml_call == plain
+    assert json_call["started"].startswith("2026-01-05T09:00:00")
+
+
+def test_xml_caller_profile_is_the_first_call_flows_own(files, run):
+    # A nested originator profile must not replace the call's own caller names.
+    nested = ('<cdr core-uuid="00000000-0000-4000-8000-0000000000aa">'
+              "<callflow><caller_profile><caller_id_name>Test Caller</caller_id_name>"
+              "<caller_id_number>5550100</caller_id_number><destination_number>2002</destination_number>"
+              "<context>default</context>"
+              "<originator_caller_profile><caller_id_name>Someone Else</caller_id_name>"
+              "<caller_id_number>5550999</caller_id_number></originator_caller_profile>"
+              "</caller_profile></callflow>"
+              f"<variables>{''.join(f'<{k}>{v}</{k}>' for k, v in VARIABLES.items() if k not in ('caller_id_name', 'caller_id_number', 'destination_number', 'context'))}</variables>"
+              "</cdr>")
+    (files / "nested.xml").write_text(nested, encoding="utf-8")
+    plain, _ = call_of(run, files / "call.json")
+    xml_call, _ = call_of(run, files / "nested.xml")
+    assert xml_call == plain
+
+
+def test_a_json_list_with_sqlite_style_keys_is_not_called_sqlite(files, run):
+    rows = [{k: v for k, v in VARIABLES.items()}]
+    (files / "rows.json").write_text(json.dumps(rows), encoding="utf-8")
+    code, _, err = run(files / "rows.json", "--tz", "UTC")
+    assert code != 0
+    assert "mod_cdr_sqlite" not in err
