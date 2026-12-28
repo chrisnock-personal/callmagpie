@@ -12,12 +12,13 @@ import os
 import re
 import sys
 
-from . import __version__
+from . import __version__, hours
+from .compare import compare, figures, render as render_compare
 from .callview import describe, render_call
 from .convert import check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
 from .readers import FORMATS, MAP_KEYS, NO_HEADER, STATES, map_state, parse_time, parse_tz, read_header, read_rows
-from .report import analyse, dur, mask_text, masker, outcome, party_masker, render
+from .report import analyse, by_number_and_queue, dur, mask_text, masker, outcome, party_masker, render
 
 MAX_WARNINGS = 20
 EXAMPLES = """examples:
@@ -130,9 +131,13 @@ def read_calls(a):
     columns = [c.strip() for c in a.columns.split(",")] if a.columns else None
     cmap, states, time_format, queues = load_map(a.map)
     for pair in (a.states or "").split(","):
-        if "=" in pair:
-            k, _, v = pair.partition("=")
-            states[k.strip()] = v.strip()
+        if not pair.strip():
+            continue
+        if "=" not in pair:
+            # Refuse rather than drop it silently: a dropped entry counts every call as unanswered (#20).
+            raise InputError(f'--states entry "{pair.strip()}" needs the form VALUE=OUTCOME, as in Picked=answered')
+        k, _, v = pair.partition("=")
+        states[k.strip()] = v.strip()
     bad = sorted({str(v) for v in states.values() if v not in STATES})
     if bad:
         raise InputError(f"outcome values must be one of {' '.join(STATES)}, not {' '.join(bad)}")
@@ -242,7 +247,7 @@ def same_file(a, b):
 def check_outputs(a):
     """Never write over a file that is being read, or write two results to one file."""
     outputs = [p for p in (a.output, a.open_cdr) if p and p != "-"]
-    inputs = [p for p in (a.input, a.cmr, a.queue_log) if p and p != "-"]
+    inputs = [p for p in (a.input, a.compare, a.cmr, a.queue_log) if p and p != "-"]
     inputs += [v for v in a.map or [] if os.path.exists(v)]
     for out in outputs:
         if any(same_file(out, i) for i in inputs):
@@ -272,12 +277,16 @@ def build_parser():
     view.add_argument("--call", metavar="ID", help="show this call step by step")
     view.add_argument("--list", action="store_true", help="list the calls with their ids")
     view.add_argument("--preview", action="store_true", help="show how the file was read and the first calls")
+    view.add_argument("--compare", metavar="FILE2", help="show what changed from FILE to FILE2")
     g.add_argument("--rows", type=int, default=5, help="calls to show in --preview (default 5)")
     g.add_argument("--json", action="store_true", help="JSON instead of text, with the warnings")
     g.add_argument("--mask", action="store_true", help="hide all but the last 3 digits of outside numbers")
     g.add_argument("--sla", type=float, default=20.0, help="answer target in seconds (default 20)")
     g.add_argument("--mos-threshold", type=float, default=3.5, help="MOS below this is poor (default 3.5)")
     g.add_argument("--top", type=int, default=10, help="length of the top lists (default 10)")
+    g.add_argument("--by-group", action="store_true", help="for many calls, also split the report by the number dialled and by queue")
+    g.add_argument("--open-hours", metavar="HOURS", help="split missed calls in and out of hours: "
+                                                         f"'{hours.EXAMPLE}', in the --tz zone")
     g = ap.add_argument_group("files to write (none unless you name one)")
     g.add_argument("-o", "--output", metavar="OUT", help="write the result here instead of showing it")
     g.add_argument("--open-cdr", metavar="OUT", help="also write all calls as Open CDR JSON; - shows it instead")
@@ -312,12 +321,41 @@ def join_offset(argv):
     return out
 
 
+def run_compare(a):
+    """The same options for both files. Only totals come out, so there is nothing to mask."""
+    if a.open_cdr or a.cmr or a.queue_log or a.open_hours:
+        raise InputError("--compare cannot be used with --open-cdr, --cmr, --queue-log or --open-hours")
+    tz = parse_tz(a.tz)
+    sides, formats, warnings = [], [], []
+    for name, path in (("A", a.input), ("B", a.compare)):
+        calls, fmt, how, *_ = read_calls(argparse.Namespace(**{**vars(a), "input": path}))
+        if calls is None or not calls.records:
+            print(f"error: no calls found in file {name}", file=sys.stderr)
+            return 1
+        found = [f"file {name}: {printable(mask_text(w, a.mask, re.compile(a.internal)))}" for w in calls.warnings]
+        print(f"File {name} read as {NAMES[fmt]}: {how}.", file=sys.stderr)
+        for w in found[:MAX_WARNINGS]:
+            print(f"warning: {w}", file=sys.stderr)
+        warnings += found
+        formats.append(fmt)
+        sides.append(figures(calls.records, tz, a.internal))
+    result = compare(*sides)
+    if formats[0] != formats[1]:
+        result["notes"].append("The files come from different phone systems, which may record outcomes differently.")
+    write(a.output, json.dumps({"view": "compare", "warnings": warnings, "comparison": result}, indent=2) + "\n"
+          if a.json else render_compare(result))
+    return 0
+
+
 def run(a):
     check_outputs(a)
-    if sum(p == "-" for p in (a.input, a.cmr, a.queue_log)) > 1:
+    if sum(p == "-" for p in (a.input, a.compare, a.cmr, a.queue_log)) > 1:
         raise InputError("only one file can be read from -")
     if a.rows < 1 or a.top < 1:
         raise InputError("--rows and --top must be 1 or more")
+    if a.compare:
+        return run_compare(a)
+    week = hours.parse(a.open_hours)
     calls, fmt, how, text, cmap, states = read_calls(a)
     if calls is None:
         print("error: the input is empty", file=sys.stderr)
@@ -350,7 +388,12 @@ def run(a):
         result = json.dumps({"view": "call", **head, "call": c}, indent=2) + "\n" if a.json else render_call(c)
     else:
         rep = analyse(records, tz, a.sla, a.mos_threshold, a.top, a.mask, a.internal)
-        result = json.dumps({"view": "report", **head, "report": rep}, indent=2) + "\n" if a.json else render(rep)
+        if a.by_group:
+            rep["groups"] = by_number_and_queue(records, a.mask, a.internal, a.mos_threshold, a.top)
+        if week:
+            rep["openingHours"] = hours.split(records, tz, week)
+        result = json.dumps({"view": "report", **head, "report": rep}, indent=2) + "\n" if a.json else \
+            render(rep) + (hours.render(rep["openingHours"]) if week else "")
     if cmap and not a.preview:
         print("note: --preview shows how the columns were matched; check it before you rely on the figures",
               file=sys.stderr)

@@ -2,6 +2,7 @@
 waiting and talk time, top callers, worst-sounding calls."""
 import re
 from collections import Counter, defaultdict
+from datetime import timedelta
 
 from .readers import parse_time
 
@@ -71,6 +72,57 @@ def mask_text(value, hide, internal):
                 out.append(ch)
         return "".join(out)
     return re.sub(r"\+?\d[\d\s().-]{3,}\d", repl, text)
+
+
+WITHHELD = {"", "unknown", "anonymous", "private", "withheld", "restricted", "unavailable"}
+RECENT_DAYS = 7
+
+
+def number_key(number):
+    """One number, however it is written: +44 7700 900123, 07700 900123 and 9-07700900123 are the same."""
+    text = str(number or "").strip().lower()
+    if text in WITHHELD:
+        return None
+    digits = re.sub(r"\D", "", text)
+    if not digits or re.search(r"[a-z]", text):
+        return text
+    return digits[-9:]
+
+
+def not_called_back(records, tz, hide):
+    """Callers who went unanswered and then neither got through nor were phoned, newest first.
+
+    Any outgoing call to the number counts as a call back, answered or not. "recent" covers only the
+    unanswered calls of the last 7 days of the file."""
+    timed = sorted(((parse_time(r.get("interactionStartTime") or r["callStartTime"]), r) for r in records),
+                   key=lambda x: x[0])
+    open_calls, numbers, withheld = defaultdict(list), {}, []
+    for t, r in timed:
+        direction = r.get("callDirection")
+        if direction == "outbound":
+            open_calls.pop(number_key(party(r, ("callee", "transfer_target")).get("extension")), None)
+        elif direction == "inbound":
+            number = party(r, ("caller",)).get("extension")
+            key, res = number_key(number), outcome(r)
+            if res == "answered":
+                open_calls.pop(key, None)
+            elif res in ("missed", "abandoned"):
+                if key is None:
+                    withheld.append(t)
+                else:
+                    open_calls[key].append(t)
+                    numbers[key] = number
+    if not timed:
+        return {"callers": [], "recent": [], "withheld": 0, "recentWithheld": 0, "longerThanRecent": False}
+    since = timed[-1][0] - timedelta(days=RECENT_DAYS)
+
+    def rows(after):
+        found = [(numbers[k], [t for t in times if after is None or t > after]) for k, times in open_calls.items()]
+        return [{"caller": hide(n), "missed": len(ts), "first": ts[0].astimezone(tz).isoformat(timespec="minutes"),
+                 "last": ts[-1].astimezone(tz).isoformat(timespec="minutes")}
+                for n, ts in sorted((x for x in found if x[1]), key=lambda x: x[1][-1], reverse=True)]
+    return {"callers": rows(None), "recent": rows(since), "withheld": len(withheld),
+            "recentWithheld": sum(1 for t in withheld if t > since), "longerThanRecent": timed[0][0] <= since}
 
 
 def analyse(records, tz, sla=20.0, mos_threshold=3.5, top=10, mask=False, internal=r"\d{2,5}"):
@@ -220,6 +272,78 @@ def analyse(records, tz, sla=20.0, mos_threshold=3.5, top=10, mask=False, intern
     return out
 
 
+def _group_row(name, g, threshold):
+    waits = stats(g["waits"])
+    mos = g["mos"]
+    return {"name": name, "calls": g["calls"], "answered": g["answered"], "missed": g["missed"],
+            "abandoned": g["abandoned"], "notAnswered": g["missed"] + g["abandoned"],
+            "medianWait": waits["median"] if waits else None, "p90Wait": waits["p90"] if waits else None,
+            "averageMos": round(sum(mos) / len(mos), 2) if mos else None,
+            "belowThreshold": sum(1 for m in mos if m < threshold), "withoutMos": g["noMos"]}
+
+
+def _merged(groups_):
+    out = {"calls": 0, "answered": 0, "missed": 0, "abandoned": 0, "waits": [], "mos": [], "noMos": 0}
+    for g in groups_:
+        for k in ("calls", "answered", "missed", "abandoned", "noMos"):
+            out[k] += g[k]
+        out["waits"] += g["waits"]
+        out["mos"] += g["mos"]
+    return out
+
+
+def groups(records, key_of, name_of, mos_threshold=3.5, top=10):
+    """Inbound calls split by one key (the number dialled, or the queue): calls, answered, not answered,
+    median and 90th percentile queue wait, average MOS. Worst first (not answered, then calls); the rest
+    is one "others" row. Calls with no key are left out; a value that is not in the export shows as "-"."""
+    rows = defaultdict(lambda: {"calls": 0, "answered": 0, "missed": 0, "abandoned": 0,
+                                "waits": [], "mos": [], "noMos": 0})
+    for r in records:
+        if r.get("callDirection") != "inbound":
+            continue
+        key = key_of(r)
+        if key is None:
+            continue
+        g = rows[key]
+        res = outcome(r)
+        g["calls"] += 1
+        if res in ("answered", "missed", "abandoned"):
+            g[res] += 1
+        q = (r.get("callSource") or {}).get("timeInQueueSeconds")
+        if q is not None:
+            g["waits"].append(q)
+        mos = (r.get("qos") or {}).get("mosScore")
+        if mos is None:
+            g["noMos"] += 1
+        else:
+            g["mos"].append(mos)
+    ordered = sorted(rows.items(), key=lambda kv: (-(kv[1]["missed"] + kv[1]["abandoned"]), -kv[1]["calls"], kv[0]))
+    out = [_group_row(name_of(k), g, mos_threshold) for k, g in ordered[:top]]
+    if len(ordered) > top:
+        out.append(_group_row("others", _merged([g for _, g in ordered[top:]]), mos_threshold))
+    return out
+
+
+def by_number_and_queue(records, mask=False, internal=r"\d{2,5}", mos_threshold=3.5, top=10):
+    """The inbound breakdown for --by-group and the web page: by number dialled, and by queue where the
+    export names one. Numbers are masked like the other lists; queue names only when they are numbers."""
+    internal = re.compile(internal)
+    hide = masker(mask, internal)
+    dialled = lambda r: (r.get("callSource") or {}).get("huntNumber") or "unknown"  # noqa: E731
+    queued = lambda r: (r.get("callSource") or {}).get("queueInfo") or None  # noqa: E731
+    out = {"destinations": groups(records, dialled, hide, mos_threshold, top)}
+    queues = groups(records, queued, lambda q: mask_text(q, mask, internal), mos_threshold, top)
+    if queues:
+        out["queues"] = queues
+    return out
+
+
+def _group_line(row):
+    mos = "-" if row["averageMos"] is None else f"{row['averageMos']:.2f}"
+    poor = f", {row['belowThreshold']} below threshold" if row["averageMos"] is not None else ""
+    return (f"  {row['name']}: {row['calls']} calls, {row['notAnswered']} not answered, "
+            f"median wait {dur(row['medianWait'])}, sound {mos}{poor}")
+
 def dur(seconds):
     if seconds is None:
         return "-"
@@ -282,6 +406,12 @@ def render(rep):
     if rep["topAnswerers"]:
         lines.append("Who handled most answered calls:")
         lines += [f"  {a['who']}: {a['calls']} calls, {dur(a['talkSeconds'])} talk" for a in rep["topAnswerers"]]
+    if "groups" in rep:
+        for label, rows in (("By number dialled, inbound", rep["groups"].get("destinations")),
+                            ("By queue, inbound", rep["groups"].get("queues"))):
+            if rows:
+                lines.append(label + ":")
+                lines += [_group_line(row) for row in rows]
     q = rep["quality"]
     if q["withMos"]:
         lines.append(f"Call quality: {q['belowThreshold']} of {q['withMos']} calls with MOS below "

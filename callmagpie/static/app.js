@@ -4,10 +4,10 @@
 const $ = (q, from = document) => from.querySelector(q);
 const $$ = (q, from = document) => [...from.querySelectorAll(q)];
 const main = $("#main"), limit = Number(document.body.dataset.limit) * 1024 * 1024, startHTML = main.innerHTML;
-let files = {}, settings = {}, calls = [], call = "", filter = "all", shown = 25, at = "start", busy = false;
+let files = {}, names = {}, settings = {}, calls = [], call = "", filter = "all", shown = 25, at = "start", busy = false;
 
 function reset() {
-  files = {}; calls = []; call = ""; filter = "all"; shown = 25; at = "start";
+  files = {}; names = {}; calls = []; call = ""; filter = "all"; shown = 25; at = "start";
   settings = { tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
 }
 
@@ -47,7 +47,7 @@ async function send(path, more) {
   }
   busy = true; main.setAttribute("aria-busy", "true"); $("#status").textContent = "Reading";
   try {
-    const order = ["calls", "queueLog", "cmr"].filter(n => files[n]);
+    const order = ["calls", "queueLog", "cmr", "callsB"].filter(n => files[n]);
     const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/x-callmagpie" },
       body: new Blob([JSON.stringify({ ...settings, sizes, ...more }), "\n", ...order.map(n => files[n])]) });
     if (r.ok) return r;
@@ -61,7 +61,10 @@ async function send(path, more) {
 }
 
 function steps(n) {
-  $$("#steps li").forEach((li, i) => i === n - 1 ? li.setAttribute("aria-current", "step") : li.removeAttribute("aria-current"));
+  const all = $$("#steps li");
+  all.forEach((li, i) => i === n - 1 ? li.setAttribute("aria-current", "step") : li.removeAttribute("aria-current"));
+  const label = all[n - 1].lastChild.textContent;
+  $("#stepnow").textContent = `Step ${n} of ${all.length}: ${label}`;
 }
 
 async function go(step, more = {}, keep = null) {
@@ -76,6 +79,7 @@ async function go(step, more = {}, keep = null) {
   main.className = page.narrow ? "narrow" : "";
   at = step; steps(page.step);
   if (page.calls) list();
+  for (const [key, name] of Object.entries(names)) { const e = $(`[data-name=${key}]`, main); if (e) e.textContent = name; }
   const back = keep && $(keep, main);
   if (back) back.focus(); else { scrollTo(0, 0); $("h1", main)?.focus(); }
   return true;
@@ -123,10 +127,20 @@ function list() {
 }
 
 // ---------- what people do ----------
+// Compare: keep each file as it is chosen, and compare once both are there.
+async function side(key, file) {
+  const before = files, shownName = names[key];
+  files = { ...files, [key]: file }; names[key] = file.name;
+  if (files.calls && files.callsB) {
+    if (!await go("compare", {}, `[data-side=${key}]`)) { files = before; names[key] = shownName || "No file yet"; }
+  } else $(`[data-name=${key}]`, main).textContent = file.name;
+}
+
 function add(file) { files = { calls: file }; return go("start"); }
 
 async function save(kind) {
-  const r = await send("download", { kind, call, mask: !!$("[name=mask]", main)?.checked });
+  const recent = $("[data-recent]", main)?.getAttribute("aria-pressed") === "true";
+  const r = await send("download", { kind, call, mask: !!$("[name=mask]", main)?.checked, recent });
   if (!r) return;
   const a = document.createElement("a"), url = URL.createObjectURL(await r.blob());
   a.href = url; a.download = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition"))[1];
@@ -139,11 +153,16 @@ main.addEventListener("click", e => {
   if (b.id === "read") {
     const text = $("#paste").value;
     if (text.trim()) add(new Blob([text])); else sayText("There is nothing to read yet.", "Paste some rows first.");
+  } else if (b.dataset.recent !== undefined) {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", on);
+    for (const box of $$("[data-period]", main)) box.hidden = box.dataset.period !== (on ? "recent" : "all");
   } else if (b.id === "more") { shown += 100; list(); }
   else if (b.dataset.filter) { filter = b.dataset.filter; shown = 25; list(); $(`[data-filter=${filter}]`).focus(); }
   else if (b.dataset.call !== undefined) go("call", { call: b.dataset.call });
   else if (b.dataset.download) save(b.dataset.download);
   else if (b.dataset.go === "restart") restart();
+  else if (b.dataset.go === "compare") { files = {}; names = {}; go("compare"); }
   else if (b.dataset.go) { collect(); go(b.dataset.go); }
 });
 
@@ -158,6 +177,8 @@ main.addEventListener("change", async e => {
       $("#mapname").textContent = "✓ Loaded. Now add your file."; $("#message").replaceChildren();
     } catch { sayText("That is not a column map.", "Choose the file you saved with “Column map”."); }
     t.value = "";
+  } else if (key.side) {
+    if (t.files[0]) await side(key.side, t.files[0]);
   } else if (key.extra) {
     if (t.files[0]) { const before = files; files = { ...files, [key.extra]: t.files[0] }; collect(); if (!await go(at)) files = before; }
   } else if (key.field !== undefined) { collect(); if (key.field === "state") settings.states = {}; go("match", {}, `[data-field="${key.field}"]`); }
@@ -169,10 +190,12 @@ main.addEventListener("change", async e => {
 
 for (const name of ["dragover", "dragleave", "drop"]) document.addEventListener(name, e => {
   e.preventDefault();  // a file dropped beside the box must not replace the page
-  const box = $("#drop");
+  const half = e.target.closest?.("[data-side-box]"), box = half || $("#drop");
   if (!box) return;
   box.classList.toggle("over", name === "dragover");
-  if (name === "drop" && e.dataTransfer.files[0] && !busy) add(e.dataTransfer.files[0]);
+  if (name === "drop" && e.dataTransfer.files[0] && !busy) {
+    if (half) side(half.dataset.sideBox, e.dataTransfer.files[0]); else add(e.dataTransfer.files[0]);
+  }
 });
 
 reset();

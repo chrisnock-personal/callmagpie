@@ -8,9 +8,10 @@ import re
 from datetime import datetime
 from importlib.resources import files
 
+from . import hours
 from .match import LABELS
 from .readers import parse_time
-from .report import analyse, mask_text, outcome, party, party_masker
+from .report import analyse, by_number_and_queue, mask_text, masker, not_called_back, outcome, party, party_masker
 
 OUTCOME = {"answered": ("good", "Answered"), "system": ("muted", "Menu only"), "missed": ("warn", "Rang out"),
            "abandoned": ("bad", "Gave up waiting"), "ongoing": ("muted", "Still in progress")}
@@ -231,7 +232,7 @@ def columns_box():
 <p class="gap"><button class="btn ghost" data-go="start">Read with this field order</button></p></div>""")
 
 
-def confirm_screen(calls, rows, how, fmt, zones, tz, extensions, voicemail, queue_like, chosen_queues, has, dates):
+def confirm_screen(calls, rows, how, fmt, zones, tz, extensions, voicemail, queue_like, chosen_queues, has, dates, opening):
     table = [h('<tr><td>{when}</td><td data-l="{l}">{who}</td><td data-l="Way">{way}</td><td>{o}</td><td data-l="Answered by">{by}</td>'
                '<td data-l="Talked for">{talked}</td></tr>', l="Called" if c["way"] == "Outgoing" else "From", who=who(c),
                o=result_pill(c), **{k: c[k] for k in ("when", "way", "by", "talked")}) for c in rows]
@@ -255,12 +256,13 @@ def confirm_screen(calls, rows, how, fmt, zones, tz, extensions, voicemail, queu
 <div class="card"><table class="stack"><thead><tr><th scope="col">When</th><th scope="col">Number</th><th scope="col">Way</th><th scope="col">Outcome</th><th scope="col">Answered by</th><th scope="col">Talked for</th></tr></thead><tbody>{table}</tbody></table></div>
 {queues}<div class="card"><h2>Things that change the numbers</h2><div class="row wide">
 <label>{zone}<br><select name="tz">{zones}</select></label>
-<label>Your internal extensions have<br><select name="extensions">{ext}</select></label>{vm}</div>{extra}</div>{notes}
+<label>Your internal extensions have<br><select name="extensions">{ext}</select></label>{vm}
+<label>Opening hours (optional)<br><input type="text" name="hours" value="{opening}" placeholder="{example}" size="36"></label></div>{extra}</div>{notes}
 <div class="row gap"><button class="btn" data-go="result">Yes, show the result</button>{back}</div>""",
              title="Does this look right?" if len(calls.records) == 1 else "Do these look right?",
              first="One call." if len(calls.records) == 1 else f"The first {len(rows)} of {len(calls.records):,} calls.",
              how=how, order=order, table=table, queues=queues, zone=zone, zones=options([(z, z.replace("_", " ")) for z in zones], tz),
-             ext=options(EXTENSIONS.items(), extensions), vm=vm, extra=extra, notes=notes_box(calls.warnings),
+             ext=options(EXTENSIONS.items(), extensions), opening=opening, example=hours.EXAMPLE, vm=vm, extra=extra, notes=notes_box(calls.warnings),
              back=h('<button class="btn ghost" data-go="match">No, fix the columns</button>') if fmt == "csv" else
              h('<button class="btn ghost" data-go="restart">No, use another file</button>'))
 
@@ -351,16 +353,96 @@ def busy_hours(rep):
              '<div class="bars">{b}</div></div>', k=key, b=bars)
 
 
-def table_card(title, heads, rows, note=""):
+def table_card(title, heads, rows, note="", hot=None):
     if not rows:
         return ""
     return h('<div class="card"><h2>{t}</h2><table><thead><tr>{hd}</tr></thead><tbody>{r}</tbody></table>{n}</div>', t=title,
              hd=[h('<th scope="col">{x}</th>', x=x) for x in heads],
-             r=[h("<tr>{c}</tr>", c=[h("<td>{x}</td>", x=x) for x in row]) for row in rows],
+             r=[(h('<tr class="hot">{c}</tr>', c=[h("<td>{x}</td>", x=x) for x in row]) if i == hot
+                 else h("<tr>{c}</tr>", c=[h("<td>{x}</td>", x=x) for x in row])) for i, row in enumerate(rows)],
              n=h('<p class="small muted gap">{n}</p>', n=note) if note else "")
 
 
-def result_cards(records, rep, tz, mask, internal, links):
+def group_card(title, rows, first):
+    """One table of the calls split by number dialled or queue (#17). The line with most calls not
+    answered is marked. Empty when there is nothing to show."""
+    if not rows:
+        return ""
+    hot = max(range(len(rows)), key=lambda i: (rows[i]["notAnswered"], -i)) if any(g["notAnswered"] for g in rows) else None
+    body = [(g["name"], g["calls"], h('<span class="{k}">{n}</span>', k="bad" if g["notAnswered"] else "muted", n=g["notAnswered"]),
+             cell_dur(g["medianWait"]), "-" if g["averageMos"] is None else f"{g['averageMos']:.2f}") for g in rows]
+    return table_card(title, (first, "Calls", "Not answered", "Median wait", "Average sound"), body,
+                      "Inbound calls only. “-” means the export does not hold that figure. Not stored.", hot=hot)
+
+
+def hours_cards(records, rep, tz, week):
+    """Missed calls inside and outside the opening hours. Nothing without them."""
+    if not week:
+        return ""
+    s = hours.split(records, tz, week)
+    lost = s["inHours"] + s["outOfHours"]
+    top = max(s["inHours"], s["outOfHours"], 1)
+    bars = [h('<div class="gap"><span class="small muted">{l} · {n}</span><svg class="hbar" viewBox="0 0 100 10" '
+              'preserveAspectRatio="none" aria-hidden="true"><rect class="{c}" width="{w}" height="10"/></svg></div>',
+              l=label, n=f"{n:,}", c=colour, w=f"{100 * n / top:.1f}")
+            for label, n, colour in (("In hours", s["inHours"], "fill-yes"), ("Out of hours", s["outOfHours"], "fill-no"))]
+    words = f"{s['outOfHoursPercent']}% of missed incoming calls came out of hours." if lost else "No incoming calls were missed."
+    card = h('<div class="card"><h2>Missed calls: in hours vs out of hours</h2><p class="row"><span class="small muted">Opening hours</span>{c}</p>'
+             '{b}<p class="small muted gap">{w} Times are in {z}.</p></div>', c=[h('<span class="chip">{x}</span>', x=x) for x in s["hours"]],
+             b=bars, w=words, z=s["timezone"].replace("_", " "))
+    days = table_card("Missed calls by day", ("Day", "In hours", "Out of hours"),
+                      [(d["day"], "–" if d["inHours"] is None else d["inHours"], d["outOfHours"]) for d in s["byDay"]])
+    return h("{a}{b}", a=card, b=days)
+
+
+SHOWN = 10  # rows on screen: more would bury the cards below, above all on a phone
+
+
+def when(iso):
+    t = datetime.fromisoformat(iso)
+    return h('<span class="nw">{d}</span>', d=f"{t.day} {t:%b %H:%M}")
+
+
+def back_table(callers, withheld, links, key, hidden=False):
+    """One period of "not called back". In the downloaded report (no links) every row is listed."""
+    shown = callers[:SHOWN] if links else callers
+    rows = [h('<tr><td>{n}</td><td data-l="Missed">{m}</td><td data-l="First missed">{f}</td><td data-l="Last missed">{l}</td></tr>',
+              n="Number not known" if c["caller"] == "unknown" else c["caller"], m=c["missed"], f=when(c["first"]),
+              l=when(c["last"])) for c in shown]
+    notes = []
+    if len(shown) < len(callers):
+        notes.append(f"The newest {len(shown):,} of {len(callers):,} callers. Export CSV lists them all.")
+    if withheld:
+        notes.append(f"Calls with no number cannot be matched: {withheld:,}.")
+    table = h('<table class="stack"><thead><tr><th scope="col">Caller</th><th scope="col">Missed</th><th scope="col">First missed</th>'
+              '<th scope="col">Last missed</th></tr></thead><tbody>{r}</tbody></table>', r=rows) if rows else \
+        h('<p>Every missed caller with a number got through later or was phoned.</p>')
+    return h('<div data-period="{k}"{off}>{t}{n}</div>', k=key, off=Safe(" hidden") if hidden else "",
+             t=table, n=[h('<p class="small muted gap">{n}</p>', n=n) for n in notes])
+
+
+def not_called_back_card(records, rep, tz, mask, internal, links):
+    lost = rep.get("inbound", {})
+    if not lost.get("missed", 0) + lost.get("abandoned", 0):
+        return ""
+    back = not_called_back(records, tz, masker(mask, re.compile(internal)))
+    toggle = links and back["longerThanRecent"]
+    if toggle:
+        tables = [back_table(back["recent"], back["recentWithheld"], links, "recent"),
+                  back_table(back["callers"], back["withheld"], links, "all", hidden=True)]
+    else:
+        tables = [back_table(back["callers"], back["withheld"], links, "all")]
+    buttons = ""
+    if links:
+        buttons = h('<div class="row chips">{t}<button class="btn ghost" data-download="callbacks">Export CSV</button></div>',
+                    t=h('<button class="toggle" data-recent aria-pressed="true">Last 7 days</button>') if toggle else "")
+    return h('<div class="card"><h2>Missed, no later call</h2>{b}{t}<p class="small muted gap">A call back is any answered or '
+             'outgoing call to the same number after the last missed call.{w}</p></div>', b=buttons, t=tables,
+             w=" “Last 7 days” counts back from the last call in the file." if toggle else "")
+
+
+def result_cards(records, rep, tz, mask, internal, links, week=None):
+    groups = by_number_and_queue(records, mask, internal, rep["quality"]["threshold"], 10)
     by_id = {r["callId"]: r for r in records}
     names = {} if mask else {party(r, ("caller",)).get("extension"): party(r, ("caller",)).get("displayName")
                              for r in records if r.get("callDirection") == "inbound"}
@@ -388,7 +470,10 @@ def result_cards(records, rep, tz, mask, internal, links):
                          f"Score 1 to 5; under {q['threshold']:g} is poor: {q['belowThreshold']:,} calls. Measured on {q['withMos']:,} of "
                          f"{rep['records']:,} calls. The rest are not included.") or h(
         '<div class="card"><h2>Sound quality</h2><p class="big muted">Not measured</p><p class="small muted">This file does not include it.</p></div>')
-    return h('{b}<div class="two">{c}</div>', b=busy_hours(rep), c=[
+    return h('{b}{o}{m}<div class="two">{c}</div>', b=busy_hours(rep), o=hours_cards(records, rep, tz, week),
+             m=not_called_back_card(records, rep, tz, mask, internal, links), c=[
+        group_card("By number dialled", groups["destinations"], "Number dialled"),
+        group_card("By queue", groups.get("queues", []), "Queue"),
         waiting,
         table_card("Who answered", ("Person or phone", "Calls", "Talk time"),
                    [(a["who"], a["calls"], cell_dur(a["talkSeconds"])) for a in rep["topAnswerers"]]),
@@ -409,7 +494,7 @@ def downloads(fmt):
              m=h('<button class="btn ghost" data-download="map">Column map</button>') if fmt == "csv" else "")
 
 
-def result_screen(calls, fmt, tz, internal, has):
+def result_screen(calls, fmt, tz, internal, has, week):
     rep = analyse(calls.records, tz, internal=internal)
     waits = rep.get("queueWait") or {}
     gap = any(outcome(r) in ("answered", "abandoned") and (r.get("callSource") or {}).get("queueInfo") for r in calls.records) \
@@ -421,7 +506,7 @@ def result_screen(calls, fmt, tz, internal, has):
 <table class="stack"><thead><tr><th scope="col">When</th><th scope="col">Number</th><th scope="col">Outcome</th><th scope="col">Waited</th><th scope="col">Answered by</th><th scope="col">Talked</th><th scope="col">Sound</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="small gap"><button class="link" id="more">Show more</button> <span class="muted">Choose a call to see it step by step.</span></p></div>""",
              s=summary(calls.records, rep, tz), d=downloads(fmt), t=tiles(rep),
-             c=result_cards(calls.records, rep, tz, False, internal, True), a=add, n=notes_box([*calls.warnings, *rep["notes"]]))
+             c=result_cards(calls.records, rep, tz, False, internal, True, week), a=add, n=notes_box([*calls.warnings, *rep["notes"]]))
 
 
 def ordinal(n):
@@ -479,6 +564,36 @@ def call_screen(c, fmt, only):
              b="" if only else h('<p><button class="link" data-go="result">← All calls</button></p>'))
 
 
+def side_box(key, name):
+    return h('<div class="card"><h2>{n}</h2><div class="drop" data-side-box="{k}"><p data-name="{k}">No file yet</p>'
+             '<p class="muted small">Drop a file or choose one</p><p class="gap"><label><input class="sr" type="file" data-side="{k}" '
+             'aria-label="File for {n}"><span class="btn ghost">Choose</span></label></p></div></div>', k=key, n=name)
+
+
+def compare_screen(result=None, mb=10):
+    """result: compare.compare() of the two files, once both are there."""
+    changed = ""
+    if result:
+        rows = {r["key"]: r for r in result["rows"]}
+        tiles_ = [tile(label, h('{a} → {b}', a=rows[k]["a"], b=rows[k]["b"]), rows[k]["change"]) for k, label in (
+            ("missed", "Missed calls"), ("waitSeconds", "Average wait"), ("mos", "Average sound score (MOS)"))]
+        table = [h('<tr><td><b>{l}</b></td><td data-l="Period A">{a}</td><td data-l="Period B">{b}</td><td data-l="Change">{c}</td></tr>',
+                   l=r["label"], a=r["a"], b=r["b"], c=r["change"]) for r in result["rows"]]
+        span = " ".join(f"Period {n.upper()}: {p['first']} to {p['last']}, {p['calls']:,} calls."
+                        for n, p in (("a", result["a"]), ("b", result["b"])))
+        changed = h('<div class="card" id="changed"><h2>What changed</h2><p class="small muted">{s}</p><div class="tiles cmp">{t}</div>'
+                    '<table class="stack gap"><thead><tr><th scope="col">Figure</th><th scope="col">Period A</th><th scope="col">Period B</th>'
+                    '<th scope="col">Change</th></tr></thead><tbody>{r}</tbody></table>{n}</div>', s=span, t=tiles_, r=table,
+                    n=[h('<p class="small muted gap">{n}</p>', n=n) for n in result["notes"]])
+    return h("""<h1 tabindex="-1">Compare two periods</h1><p>Add two exports and see what changed from A to B. <b>Nothing is kept.</b></p>
+<div id="message"></div><div class="two">{a}{b}</div>
+<p class="small gap">Up to {mb} MB together. Your own CSV format? Match its columns once on the first screen, then
+<label><input class="sr" type="file" id="map" accept=".json,application/json"><span class="link">load its column map</span></label> <span id="mapname" class="good"></span></p>
+{c}<p class="small muted gap">Nothing is saved. Closing this page removes both files from memory.</p>
+<p class="gap"><button class="btn ghost" data-go="restart">Back</button></p>""",
+             a=side_box("calls", "Period A"), b=side_box("callsB", "Period B"), mb=mb, c=changed)
+
+
 # ---------- whole pages ----------
 
 def css():
@@ -487,21 +602,22 @@ def css():
 
 def index(limit_mb):
     start = h("""<h1 tabindex="-1">See what happened on your phones</h1>
-<p>Add your call records and read the result. <b>Nothing is kept:</b> no account, no saved calls, nothing sent anywhere.</p><div id="message"></div>
+<p>Add your call records and read the result. No account needed.</p><div id="message"></div>
 <div class="card"><div class="drop" id="drop"><p class="big">Drop a call records file here</p><p class="muted small">CSV or text export, up to {n} MB</p>
 <p class="gap"><label><input class="sr" type="file" id="file"><span class="btn">Choose a file</span></label></p></div>
 <p class="gap"><label for="paste"><b>Or paste records</b></label></p>
 <textarea id="paste" placeholder="Paste rows here, with the heading row if there is one"></textarea>
 <div class="row between gap"><button class="btn ghost" id="read">Read pasted records</button>
 <span class="small">Have a column map from last time? <label><input class="sr" type="file" id="map" accept=".json,application/json"><span class="link">Load it</span></label> <span id="mapname" class="good"></span></span></div></div>
+<p class="gap"><button class="link" data-go="compare">Compare two periods</button></p>
 <p class="muted small gap">Recognised without setup: Asterisk, FreePBX, FreeSWITCH and Cisco Unified CM. For any other CSV file you match its columns once.</p>""", n=limit_mb)
-    steps = [h("<li{on}><b>{i}</b>. {w}</li>", on=Safe(' aria-current="step"') if i == 1 else "", i=i, w=w) for i, w in enumerate(STEPS, 1)]
+    steps = [h('<li{on}><b>{i}</b><span class="dot">. </span>{w}</li>', on=Safe(' aria-current="step"') if i == 1 else "", i=i, w=w) for i, w in enumerate(STEPS, 1)]
     return h("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CallMagpie</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>
-<body data-limit="{n}"><header>{logo}<b>CallMagpie</b><ol class="steps" id="steps">{steps}</ol></header>
+<body data-limit="{n}"><header>{logo}<b>CallMagpie</b><ol class="steps" id="steps">{steps}</ol><p class="stepnow" id="stepnow" aria-hidden="true">Step 1 of {count}: {first}</p></header>
 <div class="sr" role="status" id="status"></div><main id="main" class="narrow">{start}</main><footer>{kept}</footer>
 <noscript><p class="card">This page needs JavaScript, which runs only on this computer.</p></noscript></body></html>""",
-             n=limit_mb, logo=LOGO, steps=steps, start=start, kept=KEPT)
+             n=limit_mb, logo=LOGO, steps=steps, start=start, kept=KEPT, count=len(STEPS), first=STEPS[0])
 
 
 def standalone(title, body, hidden):
@@ -512,13 +628,13 @@ def standalone(title, body, hidden):
                                            "This report holds full phone numbers: share it with care."))
 
 
-def report_page(calls, tz, mask, internal):
+def report_page(calls, tz, mask, internal, week=None):
     """The report as one file: everything is inside it and it asks for nothing."""
     rep = analyse(calls.records, tz, mask=mask, internal=internal)
     pattern = re.compile(internal)
     notes = [mask_text(w, mask, pattern) for w in [*calls.warnings, *rep["notes"]]]
     return standalone("Call report", h("{s}{t}{c}{n}", s=summary(calls.records, rep, tz), t=tiles(rep),
-                                       c=result_cards(calls.records, rep, tz, mask, internal, False), n=notes_box(notes)), mask)
+                                       c=result_cards(calls.records, rep, tz, mask, internal, False, week), n=notes_box(notes)), mask)
 
 
 def call_report_page(c, mask):

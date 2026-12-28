@@ -1,14 +1,65 @@
 # CallMagpie
 
-A one-shot call record analyser. Give it one call record or a whole export from a phone system, and read the result.
+**A one-shot call record analyser. Give it one call, or a whole export from a phone system, and read what happened. Nothing is kept.**
 
-**Status: the web page and the command line work.** More phone systems are next, see [PLAN.md](./PLAN.md).
+![The CallMagpie start page: drop a call records file or paste rows](docs/images/01-start.png)
 
-```text
-call record(s)  --->  match columns, confirm  --->  read the result
-```
+Phone systems can export their call records, but the files are hard to read. One call can be spread over several rows, the columns differ from system to system, and "answered" may only mean that a menu picked up. CallMagpie puts the rows back together into calls, says how each one ended, and shows its working.
 
-Nothing is kept: no database, no accounts, no history, no network calls. To store calls and follow trends, export the result as [Open CDR](https://github.com/chrisnock-personal/open-cdr-project) and load it into CallOwl.
+## What it answers
+
+| Question | What you get |
+|---|---|
+| **How did we do?** | Incoming calls answered, given up or rung out, typical time to answer and talk time, busy hours, who answered and top callers |
+| **Where is the trouble?** | Results by number dialled, queue and trunk (the line the call came in on), where the export names them |
+| **Who never got through?** | Callers who went unanswered and after that neither got through nor were phoned, with CSV export |
+| **Did we miss calls while open?** | Missed incoming calls split into in and out of opening hours |
+| **Is it getting better?** | Two periods side by side: missed calls, answer rate, waits and sound score |
+| **What happened on this call?** | One call step by step, from the first ring to the hang-up |
+
+- **Phone systems:** Asterisk, FreePBX, FreeSWITCH and Cisco Unified CM files are recognised from their contents. Any other CSV works once you match its columns.
+- **Two ways to use it:** a web page on your own computer, or the command line.
+- **Take it with you:** a printable report, JSON, or [Open CDR](https://github.com/chrisnock-personal/open-cdr-project) records.
+- **Private:** no database, accounts or history, and no calls to other services.
+- **Honest about gaps:** estimates are labelled and missing data is named. It does not guess a file's format.
+
+**Status:** the web page and the command line work. More phone systems are next, see [PLAN.md](./PLAN.md).
+
+## Screenshots
+
+All names and numbers shown are made up.
+
+**Match the columns** of an unknown file. The guesses to check are marked.
+
+![Matching the columns of an unknown CSV](docs/images/02-match-columns.png)
+
+**The report** for a whole export.
+
+![The report: how calls ended, busy hours and missed calls in and out of hours](docs/images/03-report.png)
+
+**One call**, step by step.
+
+![One call where the caller gave up waiting](docs/images/04-call-step.png)
+
+**Missed calls in and out of opening hours.**
+
+![Missed calls split into in hours and out of hours](docs/images/05-opening-hours.png)
+
+**Missed callers with no later call.**
+
+![List of callers who were missed and never called back, with CSV export](docs/images/06-missed-callers.png)
+
+**Two periods compared.**
+
+![What changed between two periods: missed calls, answer rate, waits and sound score](docs/images/07-compare.png)
+
+**On a phone.**
+
+<img src="docs/images/08-report-phone.png" width="300" alt="The report on a phone">
+
+**The dark theme.**
+
+<img src="docs/images/09-report-dark.png" width="420" alt="The report in the dark theme"> <img src="docs/images/10-compare-dark.png" width="420" alt="Comparing two periods in the dark theme">
 
 ## Install
 
@@ -29,6 +80,12 @@ Without installing: `python3 -m callmagpie.web` or `python3 -m callmagpie FILE` 
 2. Match the columns, if the format is not known. CallMagpie fills in its best guesses and marks the ones to check.
 3. Confirm the first few calls, the time zone and the settings.
 4. Read the result. Click a call to see it step by step.
+
+**Compare two periods** (on the first screen): add two exports and see what changed in missed calls, answer rate, waits and sound score, with per-day figures when the periods differ in length. Up to 10 MB together. A figure a file cannot give reads "not known".
+
+Give **opening hours** on the check step, such as `Mon-Fri 08:00-18:00; Sat 09:00-12:00`, and the result splits missed incoming calls in and out of hours, by day too. Days you do not name are closed, and an end before the start runs past midnight. The hours are read in the time zone of the report.
+
+The result lists **missed callers never called back**: callers who went unanswered and after that neither got through nor were phoned (any outgoing call counts). Numbers are matched on their last 9 digits, so `+44 7700 900123` and `07700 900123` are one number. Calls after the end of the file are not seen. You can show the last 7 days of the file or all of it, and export the list as CSV.
 
 You can download the report (one page that prints well), the Open CDR JSON and, for your own CSV, the column map to load next time.
 
@@ -58,6 +115,8 @@ callmagpie Master.csv --tz Europe/London --list                # the calls and t
 callmagpie Master.csv --tz Europe/London --call 1784019900.11  # one call, step by step
 callmagpie - --tz Europe/London                                # paste records, then Ctrl-D
 callmagpie Master.csv --mask                                   # hide outside numbers
+callmagpie november.csv --compare december.csv                 # what changed between two periods
+callmagpie Master.csv --tz Europe/London --open-hours "Mon-Fri 09:00-17:30"   # missed calls in and out of hours
 callmagpie Master.csv --json -o report.json                    # the report as JSON
 callmagpie Master.csv --open-cdr calls.json                    # also write all calls as Open CDR
 ```
@@ -99,7 +158,14 @@ The map says which column holds which field; [`examples/generic-map.json`](./exa
 
 ```sh
 .venv/bin/pip install -e '.[dev]'
+.venv/bin/playwright install chromium   # once, for the browser tests
 .venv/bin/pytest
 ```
 
+`tests/test_browser.py` opens the web page in Chromium. Without a browser it fails; it is not skipped.
+
 The tests compare every sample with the answers of the Phone Call Records Analyser skill, stored in `tests/expected/`, and check the Open CDR output against `tests/schema/cdr-schema.yaml`, a copy of the schema from [open-cdr-project](https://github.com/chrisnock-personal/open-cdr-project) at commit `48c033a`. `tools/compare_with_skill.py` runs the comparison against the skill itself. All names and numbers in the samples are made up.
+
+## Licence
+
+MIT, see [LICENSE](./LICENSE).
