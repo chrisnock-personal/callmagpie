@@ -71,6 +71,8 @@ def test_open_cdr_passes_the_schema(name, strict, run):
 
 def test_schema_check_can_fail():
     """The check above means something: broken records do not pass it."""
+    from jsonschema import FormatChecker
+    assert "date-time" in FormatChecker().checkers, "install rfc3339-validator (a dev dependency in pyproject.toml)"
     page = {"data": copy.deepcopy(expected("generic")["records"]),
             "pagination": {"page": 1, "pageSize": 5, "totalPages": 1, "totalRecords": 5}}
     page["data"][0]["interactionStartTime"] = "yesterday"
