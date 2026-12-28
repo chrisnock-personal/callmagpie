@@ -5,6 +5,7 @@ pipeline does not care which phone system wrote the file. Standard library
 only.
 """
 import csv
+import io
 import math
 import re
 from collections import Counter
@@ -154,7 +155,8 @@ def read_rows(f, fmt, columns=None, delimiter=None):
     """Yield (row number, {column: value}). Headerless formats use columns or
     the format's default order; others read the header row."""
     text = f.read()
-    rows = csv.reader(text.splitlines(), delimiter=delimiter or sniff_delimiter(text))
+    # Parse the text itself, not its lines: a quoted field may hold a line break (#33 follow-up).
+    rows = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter or sniff_delimiter(text))
     header = None
     if fmt in NO_HEADER:
         header = columns or (FREESWITCH_COLUMNS if fmt == "freeswitch" else None)
@@ -177,7 +179,7 @@ def read_rows(f, fmt, columns=None, delimiter=None):
 
 def read_header(text, delimiter=None):
     """The column names in the first row of text that is not blank."""
-    for row in csv.reader(text.splitlines(), delimiter=delimiter or sniff_delimiter(text)):
+    for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter or sniff_delimiter(text)):
         if any(c.strip() for c in row):
             return [c.strip() for c in row]
     return []
@@ -416,6 +418,14 @@ def cucm_direction(orig_kind, dest_kind):
     return None
 
 
+def cucm_call_key(r):
+    """Calls are unique per cluster: two clusters can reuse a callManagerId and callId (#33).
+    Without the cluster column (older exports) the key stays callManagerId-only."""
+    cm = (r.get("globalCallID_callManagerId") or "").strip()
+    cluster = (r.get("globalCallID_ClusterID") or "").strip()
+    return f"{cluster}/{cm}" if cluster else cm
+
+
 def cucm_leg(n, r, tz, fmt_time, warn):
     """Cisco Unified CM CDR flat file (header row, then a data-type row).
     Times are UTC epoch seconds; dateTimeConnect is 0 when nobody answered.
@@ -436,7 +446,7 @@ def cucm_leg(n, r, tz, fmt_time, warn):
     t = times(n, orig, connect, end, None, None, warn)
     if t is None:
         return None
-    cm, cid = (r.get("globalCallID_callManagerId") or "").strip(), (r.get("globalCallID_callId") or "").strip()
+    key_cm, cid = cucm_call_key(r), (r.get("globalCallID_callId") or "").strip()
     causes = {(r.get("origCause_value") or "").strip(), (r.get("destCause_value") or "").strip()}
     answered = connect is not None
     split = CUCM_SPLIT in causes
@@ -463,7 +473,7 @@ def cucm_leg(n, r, tz, fmt_time, warn):
     agent = final if answered and dest_kind == "phone" else ""
     queued = (r.get("wasCallQueued") or "").strip() == "1"
     return new_leg(
-        n, id=(r.get("pkid") or "").strip() or f"{cid}.{n}", group=f"{cm}-{cid}" if cid else "",
+        n, id=(r.get("pkid") or "").strip() or f"{cid}.{n}", group=f"{key_cm}-{cid}" if cid else "",
         start=t[0], answer=t[1], end=t[2], talk=duration if answered else 0.0,
         src=(r.get("callingPartyNumber") or "").strip(),
         srcname=(r.get("callingPartyUnicodeLoginUserID") or "").strip(),
@@ -475,7 +485,7 @@ def cucm_leg(n, r, tz, fmt_time, warn):
         queueWait=num(r.get("totalWaitTimeInQueue")) if queued else None,
         direction=cucm_direction(orig_kind, dest_kind), raw=raw_fields(r),
         end_calculated=end_calculated, redirected=forwarded, split=split,
-        cucm_ids={(cm, (r.get(k) or "").strip()) for k in ("origLegCallIdentifier", "destLegIdentifier")})
+        cucm_ids={(key_cm, (r.get(k) or "").strip()) for k in ("origLegCallIdentifier", "destLegIdentifier")})
 
 
 def cucm_quality(f):
@@ -489,7 +499,7 @@ def cucm_quality(f):
         q = {"mosScore": mos if mos and 1.0 <= mos <= 5.0 else None, "jitterMs": num(r.get("jitter")),
              "latencyMs": num(r.get("latency")),
              "packetLossPercent": round(100.0 * lost / (lost + got), 2) if lost >= 0 and lost + got > 0 else None}
-        key = ((r.get("globalCallID_callManagerId") or "").strip(), (r.get("callIdentifier") or "").strip())
+        key = (cucm_call_key(r), (r.get("callIdentifier") or "").strip())
         out[key] = {k: v for k, v in q.items() if v is not None}
     return out
 
