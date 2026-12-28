@@ -35,15 +35,31 @@ All names and numbers shown are made up.
 
 **The report** for a whole export.
 
-![The report: how calls ended, busy hours, waiting, who answered and every call](docs/images/03-report.png)
+![The report: how calls ended, busy hours and missed calls in and out of hours](docs/images/03-report.png)
 
 **One call**, step by step.
 
-![One answered call, from ringing to hang-up](docs/images/04-call-step.png)
+![One call where the caller gave up waiting](docs/images/04-call-step.png)
 
-**On a phone, and in the light theme.**
+**Missed calls in and out of opening hours.**
 
-<img src="docs/images/05-report-phone.png" width="300" alt="The report on a phone"> <img src="docs/images/06-report-light.png" width="480" alt="The report in the light theme">
+![Missed calls split into in hours and out of hours](docs/images/05-opening-hours.png)
+
+**Missed callers with no later call.**
+
+![List of callers who were missed and never called back, with CSV export](docs/images/06-missed-callers.png)
+
+**Two periods compared.**
+
+![What changed between two periods: missed calls, answer rate, waits and sound score](docs/images/07-compare.png)
+
+**On a phone.**
+
+<img src="docs/images/08-report-phone.png" width="300" alt="The report on a phone">
+
+**The dark theme.**
+
+<img src="docs/images/09-report-dark.png" width="420" alt="The report in the dark theme"> <img src="docs/images/10-compare-dark.png" width="420" alt="Comparing two periods in the dark theme">
 
 ## Install
 
