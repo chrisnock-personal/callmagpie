@@ -101,3 +101,5 @@ footer{max-width:1120px;margin:0 auto;padding:0 24px 28px;font-size:13px;color:v
  .tiles{grid-template-columns:1.4fr repeat(4,1fr)} .two{grid-template-columns:1fr 1fr}
  .key,.dot,.line .n{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+
+.hot td{background:color-mix(in srgb,var(--bad) 12%,var(--card))}

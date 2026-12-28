@@ -18,7 +18,7 @@ from .callview import describe, render_call
 from .convert import check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
 from .readers import FORMATS, MAP_KEYS, NO_HEADER, STATES, map_state, parse_time, parse_tz, read_header, read_rows
-from .report import analyse, dur, mask_text, masker, outcome, party_masker, render
+from .report import analyse, by_number_and_queue, dur, mask_text, masker, outcome, party_masker, render
 
 MAX_WARNINGS = 20
 EXAMPLES = """examples:
@@ -284,6 +284,7 @@ def build_parser():
     g.add_argument("--sla", type=float, default=20.0, help="answer target in seconds (default 20)")
     g.add_argument("--mos-threshold", type=float, default=3.5, help="MOS below this is poor (default 3.5)")
     g.add_argument("--top", type=int, default=10, help="length of the top lists (default 10)")
+    g.add_argument("--by-group", action="store_true", help="for many calls, also split the report by the number dialled and by queue")
     g.add_argument("--open-hours", metavar="HOURS", help="split missed calls in and out of hours: "
                                                          f"'{hours.EXAMPLE}', in the --tz zone")
     g = ap.add_argument_group("files to write (none unless you name one)")
@@ -387,6 +388,8 @@ def run(a):
         result = json.dumps({"view": "call", **head, "call": c}, indent=2) + "\n" if a.json else render_call(c)
     else:
         rep = analyse(records, tz, a.sla, a.mos_threshold, a.top, a.mask, a.internal)
+        if a.by_group:
+            rep["groups"] = by_number_and_queue(records, a.mask, a.internal, a.mos_threshold, a.top)
         if week:
             rep["openingHours"] = hours.split(records, tz, week)
         result = json.dumps({"view": "report", **head, "report": rep}, indent=2) + "\n" if a.json else \
