@@ -31,10 +31,16 @@ def expected(name):
     return json.loads((ROOT / "tests/expected" / f"{name}.json").read_text(encoding="utf-8"))
 
 
+CONCEALMENT = ("concealmentRatio", "concealedSeconds", "severelyConcealedSeconds")
+
+
 @pytest.mark.parametrize("name", CASES)
 def test_same_figures_as_the_skill(name):
     calls, report = read(name)  # also checks that the format was recognised
     want = expected(name)
+    for q in report.get("quality", {}).get("worst", []):  # the skill has no CMR concealment fields (#33)
+        for k in CONCEALMENT:
+            q.pop(k, None)
     assert leaves(report) == leaves(want["report"])
     assert render(report) == want["text"]
     for r in want["records"]:
@@ -42,6 +48,8 @@ def test_same_figures_as_the_skill(name):
     for r in calls.records:  # the other changes: the column map names the agent, and CUCM marks forwarded calls;
         r["vendorSpecificFields"] = {k: v for k, v in r["vendorSpecificFields"].items()  # the skill has neither
                                      if not k.endswith((".agentNamed", ".forwarded"))}
+        for k in CONCEALMENT:
+            (r.get("qos") or {}).pop(k, None)
     assert calls.records == want["records"]
 
 
