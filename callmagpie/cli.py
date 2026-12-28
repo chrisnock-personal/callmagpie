@@ -17,7 +17,8 @@ from .compare import compare, figures, render as render_compare
 from .callview import describe, render_call
 from .convert import check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
-from .readers import FORMATS, MAP_KEYS, NO_HEADER, STATES, map_state, parse_time, parse_tz, read_header, read_rows
+from .readers import (FORMATS, FS_STRUCTURED, MAP_KEYS, NO_HEADER, STATES, map_state, parse_time, parse_tz,
+                      read_header, read_rows, sqlite_to_json)
 from .report import analyse, by_number_and_queue, dur, mask_text, masker, outcome, party_masker, render
 
 MAX_WARNINGS = 20
@@ -36,8 +37,12 @@ class InputError(ValueError):
 
 # ---------- reading ----------
 
-def read_text(path):
-    """The whole input as text. Nothing is written anywhere."""
+SQLITE_MAGIC = b"SQLite format 3\0"
+
+
+def read_input(path):
+    """(the input as text, whether it was an SQLite database). An SQLite database (mod_cdr_sqlite)
+    is read into its rows, written as JSON text. Nothing is written anywhere."""
     if path == "-":
         if sys.stdin.isatty():
             print("Paste the records, then press Ctrl-D (Ctrl-Z and Enter on Windows).", file=sys.stderr)
@@ -46,7 +51,16 @@ def read_text(path):
         with open(path, "rb") as f:
             data = f.read()
     where = "the pasted input" if path == "-" else path
-    return decode(data, where)
+    if data[:len(SQLITE_MAGIC)] == SQLITE_MAGIC:
+        try:
+            return sqlite_to_json(data), True
+        except ValueError as e:
+            raise InputError(f"{where} looks like an SQLite database but could not be read: {e}") from None
+    return decode(data, where), False
+
+
+def read_text(path):
+    return read_input(path)[0]
 
 
 def decode(data, where):
@@ -111,7 +125,7 @@ def not_recognised(text, guess, a):
 def uneven_rows(text, fmt, columns, delimiter):
     """A warning when rows do not have the same number of fields as the header:
     their values may sit under the wrong name."""
-    if fmt in NO_HEADER and not columns:
+    if fmt in NO_HEADER and not columns or fmt in FS_STRUCTURED:
         return []
     rows = first_rows(text, delimiter, None)
     width = len(columns) if columns else len(rows[0]) if rows else 0
@@ -125,9 +139,11 @@ def uneven_rows(text, fmt, columns, delimiter):
 
 def read_calls(a):
     """(Calls, format, how it was chosen, text, column map, outcome words)."""
-    text = read_text(a.input)
+    text, sqlite = read_input(a.input)
     if not text.strip():
         return None, None, "", text, {}, {}
+    if sqlite != (a.format == "freeswitch-sqlite") and a.format:
+        raise InputError("--format freeswitch-sqlite needs an SQLite database file, and an SQLite file needs that format")
     columns = [c.strip() for c in a.columns.split(",")] if a.columns else None
     cmap, states, time_format, queues = load_map(a.map)
     for pair in (a.states or "").split(","):
@@ -147,6 +163,8 @@ def read_calls(a):
         fmt, how = a.format, "chosen with --format"
         if guess.format and guess.format != fmt and fmt != "csv":
             extra.append(f"read as {NAMES[fmt]} because of --format, but it looks like {NAMES[guess.format]}")
+    elif sqlite:
+        fmt, how = "freeswitch-sqlite", "an SQLite database, as written by mod_cdr_sqlite"
     elif cmap:
         fmt, how = "csv", "a column map was given"
     elif guess.format:
