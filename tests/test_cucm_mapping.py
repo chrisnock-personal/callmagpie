@@ -11,6 +11,7 @@ from callmagpie.convert import convert
 from callmagpie.readers import cucm_device_kind
 
 SAMPLE = Path(__file__).resolve().parent.parent / "examples" / "cucm-mapping.csv"
+EXAMPLES_CDR = Path(__file__).resolve().parent.parent / "examples" / "cucm-cdr.csv"
 
 
 @pytest.fixture(scope="module")
@@ -132,3 +133,17 @@ def test_conference_bridge_is_not_a_trunk_so_no_direction_is_given(calls):
 ])
 def test_device_names_are_classified_by_shape(name, kind):
     assert cucm_device_kind(name) == kind
+
+
+def test_failed_call_names_the_cause_instead_of_no_answer():
+    """A call that never connected because the number was unallocated (Q.850 cause 1) says so, not "no answer" (#33)."""
+    text = EXAMPLES_CDR.read_text(encoding="utf-8").splitlines()
+    head, rows = text[0].split(","), [line.split(",") for line in text[1:]]
+    row = next(r for r in rows if r[head.index("origCause_value")] == "16" and r[head.index("dateTimeConnect")] == "0")
+    row[head.index("origCause_value")] = "0"
+    row[head.index("destCause_value")] = "1"
+    row[head.index("huntPilotDN")] = ""  # a direct call to a phone, not a queue
+    calls = convert(io.StringIO(",".join(head) + "\n" + ",".join(row) + "\n"), fmt="cucm", tz=timezone.utc)
+    rec = calls.records[0]
+    shown = describe(rec, calls.steps[rec["callId"]], timezone.utc)
+    assert shown["rang"][0]["result"] == "not answered: unallocated number"

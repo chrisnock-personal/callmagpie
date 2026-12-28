@@ -57,6 +57,10 @@ def caller_leg(legs, internal):
     return next((leg for leg in legs if leg["src"] and not (inbound and internal.fullmatch(leg["src"]))), first)
 
 
+# FreeSWITCH mod_callcenter cancel reasons that mean the queue ended the call, not the caller.
+QUEUE_SELF_END = {"TIMEOUT", "NO_AGENT_TIMEOUT"}
+
+
 def build_record(legs, opt):
     legs.sort(key=lambda leg: (leg["bleg"], leg["start"] is None, leg["start"], leg["row"]))
     first = legs[0]
@@ -75,7 +79,8 @@ def build_record(legs, opt):
         state = max(explicit, key=RANK.get)
     elif person:
         state = "ended"
-    elif queue_legs and opt["pbx"]:  # CDR only: a queue call nobody answered
+    elif queue_legs and opt["pbx"] and not any(leg.get("cancelReason") in QUEUE_SELF_END for leg in queue_legs):
+        # CDR only: a queue call nobody answered. A queue that gave up on it (its own timeout) is not an abandon.
         state = "abandoned"
     elif system and not voicemail:
         state = "ended"

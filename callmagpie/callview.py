@@ -6,7 +6,7 @@ as not known, and an estimate is labelled as one.
 """
 import re
 
-from .readers import iso, parse_time
+from .readers import Q850, iso, parse_time
 from .report import dur, mask_text, outcome, party, party_masker
 
 OUTCOMES = {"answered": "answered", "system": "answered by a menu or announcement only", "missed": "not answered",
@@ -26,6 +26,10 @@ def vendor(rec, name):
     return next((v for k, v in (rec.get("vendorSpecificFields") or {}).items() if k.endswith("." + name)), None)
 
 
+# Named network or routing causes (Q.850 wording from readers.Q850): shown, not lumped in with "no answer".
+FAILURE_CAUSES = {name for code, name in Q850.items() if code not in ("0", "16", "17", "18", "19", "21", "31")}
+
+
 def result_words(leg):
     d = leg["disposition"].lower().replace("_", " ")
     if "caller hung up" in d or "originator cancel" in d:
@@ -34,6 +38,8 @@ def result_words(leg):
         return "busy"
     if d in ("failed", "congestion"):
         return "the call could not be completed"
+    if d in FAILURE_CAUSES:
+        return f"not answered: {d}"
     return "not answered"
 
 

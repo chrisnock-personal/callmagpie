@@ -5,6 +5,7 @@ pipeline does not care which phone system wrote the file. Standard library
 only.
 """
 import csv
+import io
 import math
 import re
 from collections import Counter
@@ -41,8 +42,14 @@ STATE_WORDS = {
 }
 STATE_WORDS = {w: s for s, words in STATE_WORDS.items() for w in words.split()}
 # ITU-T Q.850 cause values used by CUCM CDRs (and SIP gateways).
-Q850 = {"0": "", "16": "normal clearing", "17": "user busy", "18": "no user responding",
-        "19": "no answer", "21": "call rejected", "31": "normal, unspecified"}
+Q850 = {"0": "", "1": "unallocated number", "3": "no route to destination", "16": "normal clearing",
+        "17": "user busy", "18": "no user responding", "19": "no answer", "21": "call rejected",
+        "27": "destination out of order", "28": "invalid number format", "31": "normal, unspecified",
+        "34": "no circuit or channel available", "38": "network out of order", "41": "temporary failure",
+        "42": "switching equipment congested", "47": "resource unavailable", "57": "bearer capability not allowed",
+        "58": "bearer capability not available", "63": "service or option unavailable",
+        "65": "bearer capability not implemented", "79": "service not implemented",
+        "88": "incompatible destination", "102": "recovery on timer expiry", "127": "interworking, unspecified"}
 
 
 # ---------- time and small parsers ----------
@@ -148,7 +155,8 @@ def read_rows(f, fmt, columns=None, delimiter=None):
     """Yield (row number, {column: value}). Headerless formats use columns or
     the format's default order; others read the header row."""
     text = f.read()
-    rows = csv.reader(text.splitlines(), delimiter=delimiter or sniff_delimiter(text))
+    # Parse the text itself, not its lines: a quoted field may hold a line break (#33 follow-up).
+    rows = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter or sniff_delimiter(text))
     header = None
     if fmt in NO_HEADER:
         header = columns or (FREESWITCH_COLUMNS if fmt == "freeswitch" else None)
@@ -171,7 +179,7 @@ def read_rows(f, fmt, columns=None, delimiter=None):
 
 def read_header(text, delimiter=None):
     """The column names in the first row of text that is not blank."""
-    for row in csv.reader(text.splitlines(), delimiter=delimiter or sniff_delimiter(text)):
+    for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter or sniff_delimiter(text)):
         if any(c.strip() for c in row):
             return [c.strip() for c in row]
     return []
@@ -206,7 +214,7 @@ def times(n, start, answer, end, duration, talk, warn):
 # ---------- one reader per format ----------
 
 # Applications that play a menu or announcement. A call whose last application is one of these never reached a person.
-IVR_APPS = ("background", "waitexten", "playback", "read", "authenticate", "playtones", "ivr")
+IVR_APPS = ("background", "waitexten", "playback", "read", "readexten", "authenticate", "playtones", "ivr", "answer", "announce", "perl")
 
 
 def asterisk_leg(n, r, tz, fmt_time, warn, internal=None):
@@ -357,7 +365,8 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
     mos = num(r.get("rtp_audio_in_mos"))
     callee = (r.get("callee_id_number") or "").strip()
     dst = (r.get("destination_number") or "").strip()
-    return new_leg(
+    cancel = (r.get("cc_cancel_reason") or "").strip().upper()  # why the queue let go of the call (mod_callcenter)
+    leg = new_leg(
         n, id=uid, group=uid, links=[bleg] if bleg else [], parent=parent if parent != uid else "", start=t[0],
         answer=(t[1] or t[0]) if answered else None, end=t[2], talk=bill if answered else 0.0,
         src=(r.get("caller_id_number") or "").strip(), srcname=(r.get("caller_id_name") or "").strip(),
@@ -367,6 +376,8 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
         agent=callee if callee and callee != (r.get("caller_id_number") or "").strip() else (dst if person else ""),
         queue=queue, queueWait=(q_left - joined).total_seconds() if joined and q_left else None,
         qos={"mosScore": mos} if mos and 1.0 <= mos <= 5.0 else {}, raw=raw_fields(r))
+    leg["cancelReason"] = cancel
+    return leg
 
 
 # CUCM device names. Phones use the model prefix and the MAC address (SEP + 12 hex digits for
@@ -404,6 +415,14 @@ def cucm_direction(orig_kind, dest_kind):
     return None
 
 
+def cucm_call_key(r):
+    """Calls are unique per cluster: two clusters can reuse a callManagerId and callId (#33).
+    Without the cluster column (older exports) the key stays callManagerId-only."""
+    cm = (r.get("globalCallID_callManagerId") or "").strip()
+    cluster = (r.get("globalCallID_ClusterID") or "").strip()
+    return f"{cluster}/{cm}" if cluster else cm
+
+
 def cucm_leg(n, r, tz, fmt_time, warn):
     """Cisco Unified CM CDR flat file (header row, then a data-type row).
     Times are UTC epoch seconds; dateTimeConnect is 0 when nobody answered.
@@ -424,7 +443,7 @@ def cucm_leg(n, r, tz, fmt_time, warn):
     t = times(n, orig, connect, end, None, None, warn)
     if t is None:
         return None
-    cm, cid = (r.get("globalCallID_callManagerId") or "").strip(), (r.get("globalCallID_callId") or "").strip()
+    key_cm, cid = cucm_call_key(r), (r.get("globalCallID_callId") or "").strip()
     causes = {(r.get("origCause_value") or "").strip(), (r.get("destCause_value") or "").strip()}
     answered = connect is not None
     split = CUCM_SPLIT in causes
@@ -433,7 +452,10 @@ def cucm_leg(n, r, tz, fmt_time, warn):
     elif answered:
         disp = "answered"
     else:
-        disp = "user busy" if "17" in causes else "no answer"
+        # Name the cause when CUCM gives one (unallocated number, no circuit, ...) instead of "no answer" for all.
+        named = [c for c in ((r.get("destCause_value") or "").strip(), (r.get("origCause_value") or "").strip())
+                 if c not in ("", "0", "16", "17") and c in Q850]
+        disp = "user busy" if "17" in causes else (Q850[named[0]] if named else "no answer")
         if (r.get("origCause_value") or "").strip() == "16":
             disp += " (caller hung up)"
     orig_dn = (r.get("originalCalledPartyNumber") or "").strip()
@@ -448,7 +470,7 @@ def cucm_leg(n, r, tz, fmt_time, warn):
     agent = final if answered and dest_kind == "phone" else ""
     queued = (r.get("wasCallQueued") or "").strip() == "1"
     return new_leg(
-        n, id=(r.get("pkid") or "").strip() or f"{cid}.{n}", group=f"{cm}-{cid}" if cid else "",
+        n, id=(r.get("pkid") or "").strip() or f"{cid}.{n}", group=f"{key_cm}-{cid}" if cid else "",
         start=t[0], answer=t[1], end=t[2], talk=duration if answered else 0.0,
         src=(r.get("callingPartyNumber") or "").strip(),
         srcname=(r.get("callingPartyUnicodeLoginUserID") or "").strip(),
@@ -460,7 +482,7 @@ def cucm_leg(n, r, tz, fmt_time, warn):
         queueWait=num(r.get("totalWaitTimeInQueue")) if queued else None,
         direction=cucm_direction(orig_kind, dest_kind), raw=raw_fields(r),
         end_calculated=end_calculated, redirected=forwarded, split=split,
-        cucm_ids={(cm, (r.get(k) or "").strip()) for k in ("origLegCallIdentifier", "destLegIdentifier")})
+        cucm_ids={(key_cm, (r.get(k) or "").strip()) for k in ("origLegCallIdentifier", "destLegIdentifier")})
 
 
 def cucm_quality(f):
@@ -474,7 +496,7 @@ def cucm_quality(f):
         q = {"mosScore": mos if mos and 1.0 <= mos <= 5.0 else None, "jitterMs": num(r.get("jitter")),
              "latencyMs": num(r.get("latency")),
              "packetLossPercent": round(100.0 * lost / (lost + got), 2) if lost >= 0 and lost + got > 0 else None}
-        key = ((r.get("globalCallID_callManagerId") or "").strip(), (r.get("callIdentifier") or "").strip())
+        key = (cucm_call_key(r), (r.get("callIdentifier") or "").strip())
         out[key] = {k: v for k, v in q.items() if v is not None}
     return out
 
