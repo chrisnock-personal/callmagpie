@@ -61,7 +61,10 @@ async function send(path, more) {
 }
 
 function steps(n) {
-  $$("#steps li").forEach((li, i) => i === n - 1 ? li.setAttribute("aria-current", "step") : li.removeAttribute("aria-current"));
+  const all = $$("#steps li");
+  all.forEach((li, i) => i === n - 1 ? li.setAttribute("aria-current", "step") : li.removeAttribute("aria-current"));
+  const label = all[n - 1].lastChild.textContent;
+  $("#stepnow").textContent = `Step ${n} of ${all.length}: ${label}`;
 }
 
 async function go(step, more = {}, keep = null) {

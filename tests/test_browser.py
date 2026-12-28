@@ -176,3 +176,32 @@ def test_missed_callers_never_called_back(page, url, width):
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     if os.environ.get("SHOTS"):
         card.screenshot(path=f"{os.environ['SHOTS']}/callbacks-{width}.png")
+
+
+@pytest.mark.parametrize("width", [360, 390, 1100])
+def test_step_bar_names_every_step_and_nothing_is_kept_is_said_once(page, width):
+    page.set_viewport_size({"width": width, "height": 800})
+
+    def check(number, name):
+        steps = page.locator("#steps li")
+        for i, label in enumerate(("Add records", "Match columns", "Check", "Result")):
+            expect(steps.nth(i)).to_contain_text(label)
+            assert float(steps.nth(i).evaluate("e => parseFloat(getComputedStyle(e).fontSize)")) >= 12
+        line = page.locator("#stepnow")
+        if width < 480:
+            expect(line).to_have_text(f"Step {number} of 4: {name}")
+            expect(line).to_be_visible()
+            assert len({round(steps.nth(i).bounding_box()["y"]) for i in range(4)}) == 1
+        else:
+            expect(line).to_be_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+
+    check(1, "Add records")
+    assert page.locator("body").inner_text().count("Nothing is kept") == 1
+    answered(page, lambda: page.set_input_files("#file", str(CALLS)))
+    check(2, "Match columns")
+    match_columns(page)
+    answered(page, lambda: page.locator('[data-go="confirm"]').click())
+    check(3, "Check")
+    answered(page, lambda: page.locator('[data-go="result"]').click())
+    check(4, "Result")

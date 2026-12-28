@@ -533,7 +533,7 @@ def css():
 
 def index(limit_mb):
     start = h("""<h1 tabindex="-1">See what happened on your phones</h1>
-<p>Add your call records and read the result. <b>Nothing is kept:</b> no account, no saved calls, nothing sent anywhere.</p><div id="message"></div>
+<p>Add your call records and read the result. No account needed.</p><div id="message"></div>
 <div class="card"><div class="drop" id="drop"><p class="big">Drop a call records file here</p><p class="muted small">CSV or text export, up to {n} MB</p>
 <p class="gap"><label><input class="sr" type="file" id="file"><span class="btn">Choose a file</span></label></p></div>
 <p class="gap"><label for="paste"><b>Or paste records</b></label></p>
@@ -541,13 +541,13 @@ def index(limit_mb):
 <div class="row between gap"><button class="btn ghost" id="read">Read pasted records</button>
 <span class="small">Have a column map from last time? <label><input class="sr" type="file" id="map" accept=".json,application/json"><span class="link">Load it</span></label> <span id="mapname" class="good"></span></span></div></div>
 <p class="muted small gap">Recognised without setup: Asterisk, FreePBX, FreeSWITCH and Cisco Unified CM. For any other CSV file you match its columns once.</p>""", n=limit_mb)
-    steps = [h("<li{on}><b>{i}</b>. {w}</li>", on=Safe(' aria-current="step"') if i == 1 else "", i=i, w=w) for i, w in enumerate(STEPS, 1)]
+    steps = [h('<li{on}><b>{i}</b><span class="dot">. </span>{w}</li>', on=Safe(' aria-current="step"') if i == 1 else "", i=i, w=w) for i, w in enumerate(STEPS, 1)]
     return h("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CallMagpie</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>
-<body data-limit="{n}"><header>{logo}<b>CallMagpie</b><ol class="steps" id="steps">{steps}</ol></header>
+<body data-limit="{n}"><header>{logo}<b>CallMagpie</b><ol class="steps" id="steps">{steps}</ol><p class="stepnow" id="stepnow" aria-hidden="true">Step 1 of {count}: {first}</p></header>
 <div class="sr" role="status" id="status"></div><main id="main" class="narrow">{start}</main><footer>{kept}</footer>
 <noscript><p class="card">This page needs JavaScript, which runs only on this computer.</p></noscript></body></html>""",
-             n=limit_mb, logo=LOGO, steps=steps, start=start, kept=KEPT)
+             n=limit_mb, logo=LOGO, steps=steps, start=start, kept=KEPT, count=len(STEPS), first=STEPS[0])
 
 
 def standalone(title, body, hidden):
