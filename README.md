@@ -114,3 +114,7 @@ The map says which column holds which field; [`examples/generic-map.json`](./exa
 `tests/test_browser.py` opens the web page in Chromium. Without a browser it fails; it is not skipped.
 
 The tests compare every sample with the answers of the Phone Call Records Analyser skill, stored in `tests/expected/`, and check the Open CDR output against `tests/schema/cdr-schema.yaml`, a copy of the schema from [open-cdr-project](https://github.com/chrisnock-personal/open-cdr-project) at commit `48c033a`. `tools/compare_with_skill.py` runs the comparison against the skill itself. All names and numbers in the samples are made up.
+
+## Licence
+
+MIT, see [LICENSE](./LICENSE).
