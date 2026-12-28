@@ -836,16 +836,6 @@ components:
           type: number
           description: "**[Optional]** Average network latency in milliseconds."
           example: 18.5
-        jitterMs:
-          type: number
-          description: "**[Optional]** Average jitter in milliseconds."
-          example: 3.1
-        packetLossPercent:
-          type: number
-          minimum: 0.0
-          maximum: 100.0
-          description: "**[Optional]** Packet loss as a percentage."
-          example: 0.2
         concealmentRatio:
           type: number
           minimum: 0.0
@@ -862,6 +852,16 @@ components:
           minimum: 0.0
           description: "**[Optional]** Seconds with severely concealed audio (SCS), from CUCM CMR."
           example: 1.0
+        jitterMs:
+          type: number
+          description: "**[Optional]** Average jitter in milliseconds."
+          example: 3.1
+        packetLossPercent:
+          type: number
+          minimum: 0.0
+          maximum: 100.0
+          description: "**[Optional]** Packet loss as a percentage."
+          example: 0.2
         packetsTotal:
           type: integer
           description: "**[Optional]** Total number of RTP packets in the session."
