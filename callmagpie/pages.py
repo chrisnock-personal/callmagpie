@@ -11,7 +11,7 @@ from importlib.resources import files
 from . import hours
 from .match import LABELS
 from .readers import parse_time
-from .report import analyse, mask_text, outcome, party, party_masker
+from .report import analyse, mask_text, masker, not_called_back, outcome, party, party_masker
 
 OUTCOME = {"answered": ("good", "Answered"), "system": ("muted", "Menu only"), "missed": ("warn", "Rang out"),
            "abandoned": ("bad", "Gave up waiting"), "ongoing": ("muted", "Still in progress")}
@@ -382,6 +382,52 @@ def hours_cards(records, rep, tz, week):
     return h("{a}{b}", a=card, b=days)
 
 
+SHOWN = 10  # rows on screen: more would bury the cards below, above all on a phone
+
+
+def when(iso):
+    t = datetime.fromisoformat(iso)
+    return h('<span class="nw">{d}</span>', d=f"{t.day} {t:%b %H:%M}")
+
+
+def back_table(callers, withheld, links, key, hidden=False):
+    """One period of "not called back". In the downloaded report (no links) every row is listed."""
+    shown = callers[:SHOWN] if links else callers
+    rows = [h('<tr><td>{n}</td><td data-l="Missed">{m}</td><td data-l="First missed">{f}</td><td data-l="Last missed">{l}</td></tr>',
+              n="Number not known" if c["caller"] == "unknown" else c["caller"], m=c["missed"], f=when(c["first"]),
+              l=when(c["last"])) for c in shown]
+    notes = []
+    if len(shown) < len(callers):
+        notes.append(f"The newest {len(shown):,} of {len(callers):,} callers. Export CSV lists them all.")
+    if withheld:
+        notes.append(f"Calls with no number cannot be matched: {withheld:,}.")
+    table = h('<table class="stack"><thead><tr><th scope="col">Caller</th><th scope="col">Missed</th><th scope="col">First missed</th>'
+              '<th scope="col">Last missed</th></tr></thead><tbody>{r}</tbody></table>', r=rows) if rows else \
+        h('<p>Every missed caller with a number got through later or was phoned.</p>')
+    return h('<div data-period="{k}"{off}>{t}{n}</div>', k=key, off=Safe(" hidden") if hidden else "",
+             t=table, n=[h('<p class="small muted gap">{n}</p>', n=n) for n in notes])
+
+
+def not_called_back_card(records, rep, tz, mask, internal, links):
+    lost = rep.get("inbound", {})
+    if not lost.get("missed", 0) + lost.get("abandoned", 0):
+        return ""
+    back = not_called_back(records, tz, masker(mask, re.compile(internal)))
+    toggle = links and back["longerThanRecent"]
+    if toggle:
+        tables = [back_table(back["recent"], back["recentWithheld"], links, "recent"),
+                  back_table(back["callers"], back["withheld"], links, "all", hidden=True)]
+    else:
+        tables = [back_table(back["callers"], back["withheld"], links, "all")]
+    buttons = ""
+    if links:
+        buttons = h('<div class="row chips">{t}<button class="btn ghost" data-download="callbacks">Export CSV</button></div>',
+                    t=h('<button class="toggle" data-recent aria-pressed="true">Last 7 days</button>') if toggle else "")
+    return h('<div class="card"><h2>Missed, no later call</h2>{b}{t}<p class="small muted gap">A call back is any answered or '
+             'outgoing call to the same number after the last missed call.{w}</p></div>', b=buttons, t=tables,
+             w=" “Last 7 days” counts back from the last call in the file." if toggle else "")
+
+
 def result_cards(records, rep, tz, mask, internal, links, week=None):
     by_id = {r["callId"]: r for r in records}
     names = {} if mask else {party(r, ("caller",)).get("extension"): party(r, ("caller",)).get("displayName")
@@ -410,7 +456,8 @@ def result_cards(records, rep, tz, mask, internal, links, week=None):
                          f"Score 1 to 5; under {q['threshold']:g} is poor: {q['belowThreshold']:,} calls. Measured on {q['withMos']:,} of "
                          f"{rep['records']:,} calls. The rest are not included.") or h(
         '<div class="card"><h2>Sound quality</h2><p class="big muted">Not measured</p><p class="small muted">This file does not include it.</p></div>')
-    return h('{b}{o}<div class="two">{c}</div>', b=busy_hours(rep), o=hours_cards(records, rep, tz, week), c=[
+    return h('{b}{o}{m}<div class="two">{c}</div>', b=busy_hours(rep), o=hours_cards(records, rep, tz, week),
+             m=not_called_back_card(records, rep, tz, mask, internal, links), c=[
         waiting,
         table_card("Who answered", ("Person or phone", "Calls", "Talk time"),
                    [(a["who"], a["calls"], cell_dur(a["talkSeconds"])) for a in rep["topAnswerers"]]),
@@ -509,7 +556,7 @@ def css():
 
 def index(limit_mb):
     start = h("""<h1 tabindex="-1">See what happened on your phones</h1>
-<p>Add your call records and read the result. <b>Nothing is kept:</b> no account, no saved calls, nothing sent anywhere.</p><div id="message"></div>
+<p>Add your call records and read the result. No account needed.</p><div id="message"></div>
 <div class="card"><div class="drop" id="drop"><p class="big">Drop a call records file here</p><p class="muted small">CSV or text export, up to {n} MB</p>
 <p class="gap"><label><input class="sr" type="file" id="file"><span class="btn">Choose a file</span></label></p></div>
 <p class="gap"><label for="paste"><b>Or paste records</b></label></p>
@@ -517,13 +564,13 @@ def index(limit_mb):
 <div class="row between gap"><button class="btn ghost" id="read">Read pasted records</button>
 <span class="small">Have a column map from last time? <label><input class="sr" type="file" id="map" accept=".json,application/json"><span class="link">Load it</span></label> <span id="mapname" class="good"></span></span></div></div>
 <p class="muted small gap">Recognised without setup: Asterisk, FreePBX, FreeSWITCH and Cisco Unified CM. For any other CSV file you match its columns once.</p>""", n=limit_mb)
-    steps = [h("<li{on}><b>{i}</b>. {w}</li>", on=Safe(' aria-current="step"') if i == 1 else "", i=i, w=w) for i, w in enumerate(STEPS, 1)]
+    steps = [h('<li{on}><b>{i}</b><span class="dot">. </span>{w}</li>', on=Safe(' aria-current="step"') if i == 1 else "", i=i, w=w) for i, w in enumerate(STEPS, 1)]
     return h("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CallMagpie</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>
-<body data-limit="{n}"><header>{logo}<b>CallMagpie</b><ol class="steps" id="steps">{steps}</ol></header>
+<body data-limit="{n}"><header>{logo}<b>CallMagpie</b><ol class="steps" id="steps">{steps}</ol><p class="stepnow" id="stepnow" aria-hidden="true">Step 1 of {count}: {first}</p></header>
 <div class="sr" role="status" id="status"></div><main id="main" class="narrow">{start}</main><footer>{kept}</footer>
 <noscript><p class="card">This page needs JavaScript, which runs only on this computer.</p></noscript></body></html>""",
-             n=limit_mb, logo=LOGO, steps=steps, start=start, kept=KEPT)
+             n=limit_mb, logo=LOGO, steps=steps, start=start, kept=KEPT, count=len(STEPS), first=STEPS[0])
 
 
 def standalone(title, body, hidden):

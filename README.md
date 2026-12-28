@@ -32,6 +32,8 @@ Without installing: `python3 -m callmagpie.web` or `python3 -m callmagpie FILE` 
 
 Give **opening hours** on the check step, such as `Mon-Fri 08:00-18:00; Sat 09:00-12:00`, and the result splits missed incoming calls in and out of hours, by day too. Days you do not name are closed, and an end before the start runs past midnight. The hours are read in the time zone of the report.
 
+The result lists **missed callers never called back**: callers who went unanswered and after that neither got through nor were phoned (any outgoing call counts). Numbers are matched on their last 9 digits, so `+44 7700 900123` and `07700 900123` are one number. Calls after the end of the file are not seen. You can show the last 7 days of the file or all of it, and export the list as CSV.
+
 You can download the report (one page that prints well), the Open CDR JSON and, for your own CSV, the column map to load next time.
 
 In a container:

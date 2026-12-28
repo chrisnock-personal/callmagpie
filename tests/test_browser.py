@@ -170,3 +170,64 @@ def test_missed_calls_by_opening_hours(page, url, width):
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     if os.environ.get("SHOTS"):
         card.screenshot(path=f"{os.environ['SHOTS']}/hours-{width}.png")
+
+
+@pytest.mark.parametrize("width", [1280, 390, 360])
+def test_missed_callers_never_called_back(page, url, width):
+    """#13: the list, the whole-file switch, the CSV export and the fit on a phone."""
+    page.set_viewport_size({"width": width, "height": 800})
+    page.locator("#map").set_input_files(str(EXAMPLES / "fernleigh-map.json"))
+    expect(page.locator("#mapname")).to_contain_text("Loaded")
+    # The sample covers five days: add one older missed call, so that "Last 7 days" has something to leave out.
+    old = "F-0001,G0001,01/11/2026 09:00:00,,01/11/2026 09:00:40,07700 900999,,201,,No pickup,in,,,,,,,0.00\n"
+    page.locator("#file").set_input_files({"name": "calls.csv", "mimeType": "text/csv", "buffer": (CALLS.read_text() + old).encode()})
+    answered(page, lambda: page.locator('[data-go="result"]').click())
+    card = page.locator(".card", has=page.get_by_role("heading", name="Missed, no later call"))
+    toggle = card.get_by_role("button", name="Last 7 days")
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    recent = card.locator('[data-period="recent"] tbody tr').count()
+    expect(card.locator('[data-period="all"]')).to_be_hidden()
+    name, csv_text = download(page, card.get_by_role("button", name="Export CSV"))
+    assert recent == 10 and name == "not-called-back.csv"  # the screen is capped, the export is not
+    assert len(csv_text.strip().splitlines()) > recent + 1
+    expect(card).to_contain_text("Export CSV lists them all")
+    toggle.click()
+    expect(card.locator('[data-period="all"]')).to_be_visible()
+    expect(card.locator('[data-period="recent"]')).to_be_hidden()
+    _, everything = download(page, card.get_by_role("button", name="Export CSV"))
+    assert len(everything.strip().splitlines()) > len(csv_text.strip().splitlines())
+    page.locator('input[name="mask"]').check()
+    _, masked = download(page, card.get_by_role("button", name="Export CSV"))
+    assert "*" in masked and not re.search(r"07700 ?900\d{3}", masked)
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    if os.environ.get("SHOTS"):
+        card.screenshot(path=f"{os.environ['SHOTS']}/callbacks-{width}.png")
+
+
+@pytest.mark.parametrize("width", [360, 390, 1100])
+def test_step_bar_names_every_step_and_nothing_is_kept_is_said_once(page, width):
+    page.set_viewport_size({"width": width, "height": 800})
+
+    def check(number, name):
+        steps = page.locator("#steps li")
+        for i, label in enumerate(("Add records", "Match columns", "Check", "Result")):
+            expect(steps.nth(i)).to_contain_text(label)
+            assert float(steps.nth(i).evaluate("e => parseFloat(getComputedStyle(e).fontSize)")) >= 12
+        line = page.locator("#stepnow")
+        if width < 480:
+            expect(line).to_have_text(f"Step {number} of 4: {name}")
+            expect(line).to_be_visible()
+            assert len({round(steps.nth(i).bounding_box()["y"]) for i in range(4)}) == 1
+        else:
+            expect(line).to_be_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+
+    check(1, "Add records")
+    assert page.locator("body").inner_text().count("Nothing is kept") == 1
+    answered(page, lambda: page.set_input_files("#file", str(CALLS)))
+    check(2, "Match columns")
+    match_columns(page)
+    answered(page, lambda: page.locator('[data-go="confirm"]').click())
+    check(3, "Check")
+    answered(page, lambda: page.locator('[data-go="result"]').click())
+    check(4, "Result")
