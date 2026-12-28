@@ -474,6 +474,7 @@ def result_cards(records, rep, tz, mask, internal, links, week=None):
              m=not_called_back_card(records, rep, tz, mask, internal, links), c=[
         group_card("By number dialled", groups["destinations"], "Number dialled"),
         group_card("By queue", groups.get("queues", []), "Queue"),
+        group_card("By trunk", groups.get("trunks", []), "Trunk"),
         waiting,
         table_card("Who answered", ("Person or phone", "Calls", "Talk time"),
                    [(a["who"], a["calls"], cell_dur(a["talkSeconds"])) for a in rep["topAnswerers"]]),
