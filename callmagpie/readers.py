@@ -181,7 +181,7 @@ def new_leg(n, **kw):
     leg = {"row": n, "id": "", "group": "", "links": [], "parent": "", "start": None, "answer": None, "end": None,
            "talk": 0.0, "src": "", "srcname": "", "dst": "", "did": "", "context": "", "app": "",
            "disposition": "", "answered": False, "person": False, "voicemail": False, "bleg": False,
-           "agent": "", "agentName": "", "device": "", "caller_device": "", "queue": "", "state": None,
+           "agent": "", "agentName": "", "device": "", "caller_device": "", "queue": "", "trunk": "", "state": None,
            "end_calculated": False, "redirected": False, "split": False,
            "direction": None, "queueWait": None, "wrapUp": None, "qos": {}, "raw": {}}
     leg.update(kw)
@@ -256,6 +256,9 @@ def asterisk_leg(n, r, tz, fmt_time, warn, internal=None):
     # Keep raw channels for Local/ half-pair joining.
     leg["channel_raw"] = (r.get("channel") or "").strip()
     leg["dstchannel_raw"] = dstch
+    # Inbound from a trunk: the channel that came in names the trunk (SIP/telco-0000001a -> telco).
+    if context.lower().startswith("from-") and not internal_origin and chan and not chan.lower().startswith("local/"):
+        leg["trunk"] = chan_ext
     # Connected before the phone can have rung: a menu or announcement on the same
     # channel answered first, and the row does not say when the person did.
     leg["system_first"] = bool(leg["person"] and app.lower() == "dial" and bill and leg["answer"]
@@ -355,7 +358,8 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
         disposition=cause + (" (caller hung up)" if gave_up and not answered and not parent else ""),
         answered=answered, person=person, voicemail=voicemail,
         agent=callee if callee and callee != (r.get("caller_id_number") or "").strip() else (dst if person else ""),
-        queue=queue, queueWait=(q_left - joined).total_seconds() if joined and q_left else None,
+        queue=queue, trunk=(r.get("gateway") or r.get("sip_gateway_name") or "").strip(),
+        queueWait=(q_left - joined).total_seconds() if joined and q_left else None,
         qos={"mosScore": mos} if mos and 1.0 <= mos <= 5.0 else {}, raw=raw_fields(r))
 
 
@@ -447,6 +451,7 @@ def cucm_leg(n, r, tz, fmt_time, warn):
         person=answered and not voicemail, voicemail=voicemail, agent=agent,
         device=(r.get("destDeviceName") or "").strip(), caller_device=(r.get("origDeviceName") or "").strip(),
         queue=(r.get("huntPilotDN") or "").strip(),
+        trunk=(r.get("origDeviceName") if orig_kind == "trunk" else r.get("destDeviceName") if dest_kind == "trunk" else "") or "",
         queueWait=num(r.get("totalWaitTimeInQueue")) if queued else None,
         direction=cucm_direction(orig_kind, dest_kind), raw=raw_fields(r),
         end_calculated=end_calculated, redirected=forwarded, split=split,

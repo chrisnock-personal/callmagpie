@@ -324,6 +324,11 @@ def groups(records, key_of, name_of, mos_threshold=3.5, top=10):
     return out
 
 
+def trunk_of(rec):
+    """The trunk name the export gave (vendor field ending in .trunk), or None."""
+    return next((v for k, v in (rec.get("vendorSpecificFields") or {}).items() if k.endswith(".trunk") and v), None)
+
+
 def by_number_and_queue(records, mask=False, internal=r"\d{2,5}", mos_threshold=3.5, top=10):
     """The inbound breakdown for --by-group and the web page: by number dialled, and by queue where the
     export names one. Numbers are masked like the other lists; queue names only when they are numbers."""
@@ -335,6 +340,12 @@ def by_number_and_queue(records, mask=False, internal=r"\d{2,5}", mos_threshold=
     queues = groups(records, queued, lambda q: mask_text(q, mask, internal), mos_threshold, top)
     if queues:
         out["queues"] = queues
+    # Trunk names are not numbers, so --mask would not hide them: show them as "trunk 1", "trunk 2".
+    names = sorted({t for t in (trunk_of(r) for r in records if r.get("callDirection") == "inbound") if t})
+    alias = {t: f"trunk {i}" for i, t in enumerate(names, 1)}
+    trunks = groups(records, trunk_of, (lambda t: alias[t]) if mask else (lambda t: t), mos_threshold, top)
+    if trunks:
+        out["trunks"] = trunks
     return out
 
 
@@ -408,7 +419,8 @@ def render(rep):
         lines += [f"  {a['who']}: {a['calls']} calls, {dur(a['talkSeconds'])} talk" for a in rep["topAnswerers"]]
     if "groups" in rep:
         for label, rows in (("By number dialled, inbound", rep["groups"].get("destinations")),
-                            ("By queue, inbound", rep["groups"].get("queues"))):
+                            ("By queue, inbound", rep["groups"].get("queues")),
+                            ("By trunk, inbound", rep["groups"].get("trunks"))):
             if rows:
                 lines.append(label + ":")
                 lines += [_group_line(row) for row in rows]

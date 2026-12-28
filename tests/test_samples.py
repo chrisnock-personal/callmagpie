@@ -39,9 +39,9 @@ def test_same_figures_as_the_skill(name):
     assert render(report) == want["text"]
     for r in want["records"]:
         r.pop("answerTimeUnknown", None)  # the one change: not a field of the schema
-    for r in calls.records:  # the other changes: the column map names the agent, and CUCM marks forwarded calls;
-        r["vendorSpecificFields"] = {k: v for k, v in r["vendorSpecificFields"].items()  # the skill has neither
-                                     if not k.endswith((".agentNamed", ".forwarded"))}
+    for r in calls.records:  # the other changes: the column map names the agent, CUCM marks forwarded calls,
+        r["vendorSpecificFields"] = {k: v for k, v in r["vendorSpecificFields"].items()  # and the trunk is named (#17);
+                                     if not k.endswith((".agentNamed", ".forwarded", ".trunk"))}  # the skill has none
     assert calls.records == want["records"]
 
 

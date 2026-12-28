@@ -15,6 +15,7 @@ from samples import EXAMPLES
 from callmagpie import web
 
 CALLS = EXAMPLES / "fernleigh-calls.csv"
+CUCM = EXAMPLES / "cucm-cdr.csv"  # names its trunks (SIPTrunk-PSTN), so the trunk card shows (#17)
 MAP = json.loads((EXAMPLES / "fernleigh-map.json").read_text())
 
 
@@ -278,3 +279,17 @@ def test_calls_by_number_dialled_and_queue(page, url, width):
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     if os.environ.get("SHOTS"):
         page.screenshot(path=f"{os.environ['SHOTS']}/by-number-{width}.png", full_page=True)
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_calls_by_trunk_card(page, url, width):
+    """#17: a file that names its trunks shows them, worst first, with no sideways scroll."""
+    page.set_viewport_size({"width": width, "height": 800})
+    page.locator("#file").set_input_files(str(CUCM))
+    answered(page, lambda: page.locator('[data-go="result"]').click())
+    card = page.locator(".card", has=page.get_by_role("heading", name="By trunk", exact=True))
+    expect(card).to_be_visible()
+    expect(card).to_contain_text("SIPTrunk-PSTN")
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    if os.environ.get("SHOTS"):
+        page.screenshot(path=f"{os.environ['SHOTS']}/by-trunk-{width}.png", full_page=True)

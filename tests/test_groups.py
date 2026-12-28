@@ -70,3 +70,32 @@ def test_text_lines_only_when_asked():
     text = render(base)
     assert "By number dialled, inbound:" in text
     assert "600: 2 calls, 1 not answered, median wait -, sound -" in text
+
+
+def on_trunk(rec, trunk):
+    return dict(rec, vendorSpecificFields={"x.trunk": trunk})
+
+
+def test_trunks_listed_only_when_the_export_names_them():
+    assert "trunks" not in by_number_and_queue([call("01")])
+    recs = [on_trunk(call("01", "missed"), "telco-a"), on_trunk(call("02"), "telco-a"), on_trunk(call("03", "missed"), "telco-b")]
+    rows = by_number_and_queue(recs)["trunks"]
+    assert [r["name"] for r in rows] == ["telco-a", "telco-b"]
+    assert (rows[0]["calls"], rows[0]["notAnswered"]) == (2, 1)
+
+
+def test_masked_trunks_are_numbered_not_named():
+    recs = [on_trunk(call("01", "missed"), "telco-a"), on_trunk(call("02"), "telco-b")]
+    names = [r["name"] for r in by_number_and_queue(recs, mask=True)["trunks"]]
+    assert names == ["trunk 1", "trunk 2"]
+
+
+def test_trunk_text_line_and_outbound_left_out():
+    recs = [on_trunk(call("01", "missed"), "telco-a"), dict(on_trunk(call("02"), "telco-a"), callDirection="outbound")]
+    rep = by_number_and_queue(recs)
+    assert rep["trunks"][0]["calls"] == 1
+    base = {"records": 2, "timezone": "UTC", "period": {"first": "x", "last": "y"}, "byDirection": {},
+            "talkTime": None, "busiestHours": [], "busiestDays": [], "topCallers": [], "topAnswerers": [],
+            "quality": {"withMos": 0, "withoutMos": 2, "threshold": 3.5, "belowThreshold": 0, "worst": []},
+            "notes": [], "groups": rep}
+    assert "By trunk, inbound:" in render(base)

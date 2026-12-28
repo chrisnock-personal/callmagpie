@@ -192,6 +192,10 @@ def build_record(legs, opt):
     p = opt["prefix"]
     vendor = {f"{p}.{k}": v for k, v in (target["raw"] or first["raw"]).items()}
     vendor.update({f"{p}.legs": len(legs), f"{p}.answeredBy": by})
+    # The trunk a call came in on, when the export names one (FreeSWITCH gateway, CUCM gateway, Asterisk channel).
+    trunk = next((leg["trunk"] for leg in legs if leg.get("trunk")), "")
+    if trunk:
+        vendor[f"{p}.trunk"] = trunk
     if wait is not None and not exact:
         vendor[f"{p}.queueWaitEstimated"] = True
     # The column map names the agent who answered. Without this mark a record cannot tell that
