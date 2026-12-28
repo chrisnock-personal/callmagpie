@@ -6,6 +6,7 @@ import sqlite3
 
 import pytest
 
+CAN_READ_SQLITE = hasattr(sqlite3.Connection, "deserialize")  # Python 3.11 or newer
 UUID_A = "00000000-0000-4000-8000-000000000011"
 UUID_B = "00000000-0000-4000-8000-000000000012"
 VARIABLES = {
@@ -58,14 +59,16 @@ def call_of(run, path):
 def test_three_formats_read_the_same_call(files, run):
     json_call, _ = call_of(run, files / "call.json")
     xml_call, _ = call_of(run, files / "call.xml")
-    db_call, _ = call_of(run, files / "cdr.db")
     assert json_call["callId"] == UUID_A
     assert xml_call == json_call
-    assert db_call == json_call
+    if CAN_READ_SQLITE:
+        assert call_of(run, files / "cdr.db")[0] == json_call
 
 
 def test_each_format_says_it_is_unverified(files, run):
     for name, label in (("call.json", "mod_cdr_json"), ("call.xml", "mod_cdr_xml"), ("cdr.db", "mod_cdr_sqlite")):
+        if name == "cdr.db" and not CAN_READ_SQLITE:
+            continue
         _, err = call_of(run, files / name)
         assert label in err and "unverified" in err
 
@@ -139,3 +142,9 @@ def test_a_json_list_with_sqlite_style_keys_is_not_called_sqlite(files, run):
     code, _, err = run(files / "rows.json", "--tz", "UTC")
     assert code != 0
     assert "mod_cdr_sqlite" not in err
+
+
+@pytest.mark.skipif(CAN_READ_SQLITE, reason="only Python 3.10 cannot read an SQLite file")
+def test_older_python_refuses_an_sqlite_file_with_the_reason(files, run):
+    code, _, err = run(files / "cdr.db", "--tz", "UTC")
+    assert code != 0 and "Python 3.11 or newer" in err

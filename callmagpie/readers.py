@@ -232,6 +232,8 @@ def sqlite_records(data):
     """mod_cdr_sqlite keeps one row per call in a table named cdr; its columns are the variable names."""
     con = sqlite3.connect(":memory:")
     try:
+        if not hasattr(con, "deserialize"):  # added in Python 3.11
+            raise ValueError("reading an SQLite file needs Python 3.11 or newer; export the rows as CSV instead")
         con.deserialize(data)
         con.row_factory = sqlite3.Row
         names = [r[0] for r in con.execute("select name from sqlite_master where type='table'")]
