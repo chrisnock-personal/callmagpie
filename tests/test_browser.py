@@ -4,6 +4,7 @@ Needs a Chromium for Playwright: python3 -m playwright install chromium
 A missing browser fails these tests; they are not skipped.
 """
 import json
+import os
 import re
 import threading
 
@@ -143,3 +144,29 @@ def test_from_records_to_result_call_and_downloads(page, url):
     expect(page.locator("#mapname")).to_contain_text("Loaded")
     page.locator("#file").set_input_files(str(CALLS))
     expect(page.locator('[data-go="result"]')).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [1280, 390, 360])
+def test_missed_calls_by_opening_hours(page, url, width):
+    """#12: hours given on the check step split the missed calls; none given, no card."""
+    page.set_viewport_size({"width": width, "height": 800})
+    page.locator("#map").set_input_files(str(EXAMPLES / "fernleigh-map.json"))
+    expect(page.locator("#mapname")).to_contain_text("Loaded")
+    page.locator("#file").set_input_files(str(CALLS))
+    title = page.get_by_role("heading", name="Missed calls: in hours vs out of hours")
+    field = page.get_by_label("Opening hours (optional)")
+    answered(page, lambda: page.locator('[data-go="result"]').click())
+    expect(title).to_have_count(0)
+    answered(page, lambda: page.locator('[data-go="confirm"]').click())
+    answered(page, lambda: (field.fill("Mon-Fri 08:00-18:00"), field.press("Tab")))
+    expect(field).to_have_value("Mon-Fri 08:00-18:00")
+    answered(page, lambda: page.locator('[data-go="result"]').click())
+    card = page.locator(".card", has=title)
+    expect(card).to_contain_text("Mon–Fri 08:00–18:00")
+    expect(card).to_contain_text("Sat–Sun closed")
+    expect(card).to_contain_text("came out of hours")
+    _, report = download(page, page.locator('[data-download="report"]'))
+    assert "in hours vs out of hours" in report
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    if os.environ.get("SHOTS"):
+        card.screenshot(path=f"{os.environ['SHOTS']}/hours-{width}.png")

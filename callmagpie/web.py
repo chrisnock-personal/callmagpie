@@ -22,7 +22,7 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
-from . import __version__, pages
+from . import __version__, hours, pages
 from .callview import describe
 from .cli import decode, sample_values, uneven_rows
 from .convert import Calls, check_columns, convert, open_cdr, validate
@@ -78,6 +78,7 @@ def clean(raw):
             "map": {k: v for k, v in words(raw.get("map")).items() if k in MAP_KEYS and v} or None,
             "states": {k: v for k, v in words(raw.get("states")).items() if v in STATES},
             "timeFormat": text("timeFormat"), "tz": text("tz"), "voicemail": text("voicemail"), "columns": text("columns"),
+            "hours": text("hours"),
             "queueNumbers": [q.strip() for q in queues if isinstance(q, str) and q.strip()] if isinstance(queues, list) else [],
             "extensions": extensions if extensions in pages.EXTENSIONS else "2-5"}
 
@@ -242,7 +243,7 @@ def queue_like(calls):
 
 
 def kept(s):
-    return {k: s[k] for k in ("map", "states", "timeFormat", "queueNumbers", "tz", "extensions", "voicemail", "columns")}
+    return {k: s[k] for k in ("map", "states", "timeFormat", "queueNumbers", "tz", "extensions", "voicemail", "columns", "hours")}
 
 
 def show_confirm(s, data, r):
@@ -251,7 +252,7 @@ def show_confirm(s, data, r):
     how = f"Read as {NAMES[r.format]}" + ("." if r.format == "csv" else f": {pages.plain(r.how)}.")
     return {"step": 3, "settings": kept(s), "html": pages.confirm_screen(
         r.calls, rows, how, r.format, offer, s["tz"], s["extensions"], s["voicemail"],
-        queue_like(r.calls) if r.format == "csv" else [], s["queueNumbers"], set(data), r.dates)}
+        queue_like(r.calls) if r.format == "csv" else [], s["queueNumbers"], set(data), r.dates, s["hours"])}
 
 
 def describe_call(r, wanted, mask=False):
@@ -268,6 +269,7 @@ def step(s, data):
         s["step"] = "confirm" if fmt else "match"
     if s["step"] == "match":
         return show_match(s, data)
+    week = hours.parse(s["hours"])  # before reading: a mistake here is not one in the columns
     try:
         r = read(s, data)
     except ValueError as e:
@@ -288,7 +290,7 @@ def step(s, data):
         c["sound"] = None if c["mos"] is None else [*pages.sound_words(c["mos"]), f"{c['mos']:.1f}"]
         rows.append(c)
     return {"step": 4, "settings": kept(s), "calls": rows[::-1],
-            "html": pages.result_screen(r.calls, r.format, r.tz, r.internal, set(data))}
+            "html": pages.result_screen(r.calls, r.format, r.tz, r.internal, set(data), week)}
 
 
 def download(s, data):
@@ -307,7 +309,7 @@ def download(s, data):
     if s["kind"] == "report":
         one = s["call"] or (r.calls.records[0]["callId"] if len(r.calls.records) == 1 else "")
         page = pages.call_report_page(describe_call(r, one, s["mask"]), s["mask"]) if one else \
-            pages.report_page(r.calls, r.tz, s["mask"], r.internal)
+            pages.report_page(r.calls, r.tz, s["mask"], r.internal, hours.parse(s["hours"]))
         return ("call-report.html" if not one else "one-call.html"), "text/html; charset=utf-8", page.encode()
     raise Problem("There is no such download.")
 
