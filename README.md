@@ -134,6 +134,7 @@ Give `--tz` the phone system's own zone. Times without an offset are read in tha
 | FreeSWITCH | `Master.csv` (`mod_cdr_csv`) | yes with the default fields, else add `--columns` |
 | Cisco Unified CM | CDR file, with `--cmr` for call quality | yes |
 | Microsoft Teams | Call records from Microsoft Graph (`callRecords`, JSON) | yes; tested with made-up samples only. The records hold no phone numbers, so caller and called are blank |
+| Genesys Cloud CX | Conversation details from the analytics API (JSON: query response, jobs result, or one conversation) | yes; tested with made-up samples built to the documented field names only. Voice sessions are read; chat, email and messaging are skipped and counted. Calls take their state from talk segments only; `disconnectType` is not interpreted |
 | Anything else | CSV with a header row | no: describe the columns with `--map` |
 
 A file is recognised only when its contents fully match. If not, CallMagpie says what it saw and stops; it does not guess. `--format` sets the phone system by hand.
