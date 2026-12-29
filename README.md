@@ -135,6 +135,7 @@ Give `--tz` the phone system's own zone. Times without an offset are read in tha
 | Cisco Unified CM | CDR file, with `--cmr` for call quality | yes |
 | Microsoft Teams | Call records from Microsoft Graph (`callRecords`, JSON) | yes; tested with made-up samples only. The records hold no phone numbers, so caller and called are blank |
 | Genesys Cloud CX | Conversation details from the analytics API (JSON: query response, jobs result, or one conversation) | yes; tested with made-up samples built to the documented field names only. Voice sessions are read; chat, email and messaging are skipped and counted. Calls take their state from talk segments only; `disconnectType` is not interpreted |
+| Webex Calling | Detailed call history from `/v1/cdr_feed` or `/v1/cdr_stream` (JSON `items`) | yes; tested with made-up samples built to the documented field names only. Records with the same Correlation ID count as one call. Answered only when an answer time is present; `Call outcome` is not read as the answer |
 | Anything else | CSV with a header row | no: describe the columns with `--map` |
 
 A file is recognised only when its contents fully match. If not, CallMagpie says what it saw and stops; it does not guess. `--format` sets the phone system by hand.
