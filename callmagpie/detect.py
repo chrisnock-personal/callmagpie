@@ -18,6 +18,7 @@ NAMES = {"asterisk": "Asterisk Master.csv", "asterisk-db": "Asterisk CDR table (
          "teams-json": "Microsoft Teams call records (Graph callRecord JSON; made-up samples only so far)",
          "genesys-json": "Genesys Cloud CX conversation details (JSON; made-up samples only so far)",
          "webex-json": "Webex Calling detailed call history (JSON; made-up samples only so far)",
+         "avaya-cdr": "Avaya Aura Communication Manager CDR (unformatted fixed-width layout; made-up samples only)",
          "freeswitch-json": "FreeSWITCH mod_cdr_json (unverified: no real export checked yet)",
          "freeswitch-xml": "FreeSWITCH mod_cdr_xml (unverified: no real export checked yet)",
          "freeswitch-sqlite": "FreeSWITCH mod_cdr_sqlite (unverified: no real export checked yet)"}
@@ -34,6 +35,15 @@ class Guess(NamedTuple):
     format: Optional[str]
     reason: str
     advised: bool = False  # the reason already says what to do
+
+
+def avaya_like(text):
+    """Fixed-width Avaya records: at least three lines of 42+ characters that start with a time, with
+    no commas, tabs or semicolons. A `date YYYY-MM-DD` line is ignored."""
+    lines = [l for l in text.splitlines() if l.strip() and not l.lower().lstrip().startswith("date ")][:20]
+    return len(lines) >= 3 and all(
+        len(l) >= 42 and l[:4].isdigit() and l[4:8].replace(" ", "").isdigit() and not set(l) & set(",;\t")
+        for l in lines)
 
 
 def first_rows(text, delimiter=None, limit=SAMPLE_ROWS):
@@ -97,6 +107,8 @@ def detect(text, delimiter=None, columns=None):
         return Guess("freeswitch-xml", "its records have FreeSWITCH's variables section (mod_cdr_xml)")
     if text.lstrip()[:1] in ("{", "["):
         return Guess(None, "this looks like JSON, and CallMagpie reads text tables (CSV) only", True)
+    if avaya_like(text):
+        return Guess("avaya-cdr", "its lines are fixed-width Avaya Aura call records (unformatted layout)")
     rows = first_rows(text, delimiter)
     header = rows[0] if rows else []
     if ASTERISK_DB <= {c.lower() for c in header}:

@@ -30,7 +30,8 @@ TEAMS_STRUCTURED = ("teams-json",)
 ZOOM_STRUCTURED = ("zoom-phone-json",)
 GENESYS_STRUCTURED = ("genesys-json",)
 WEBEX_STRUCTURED = ("webex-json",)
-FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED + ZOOM_STRUCTURED + GENESYS_STRUCTURED + WEBEX_STRUCTURED
+AVAYA_STRUCTURED = ("avaya-cdr",)
+FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED + ZOOM_STRUCTURED + GENESYS_STRUCTURED + WEBEX_STRUCTURED + AVAYA_STRUCTURED
 NO_HEADER = ("asterisk", "freeswitch")
 VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition", "amaflags",
                  "userfield", "did", "recordingfile", "peeraccount", "sequence",
@@ -471,6 +472,58 @@ def webex_leg(n, row, tz, fmt_time, warn):
     return generic_leg(n, row, cmap, {}, tz, fmt_time, warn)
 
 
+AVAYA_MAP = {"callId": "callId", "group": "group", "start": "start", "end": "end",
+             "caller": "caller", "callee": "callee"}
+
+
+def avaya_date(text):
+    m = re.search(r"^\s*date\s+(\d{4}-\d{2}-\d{2})\s*$", text, re.M | re.I)
+    return datetime.strptime(m.group(1), "%Y-%m-%d") if m else None
+
+
+def avaya_rows(text):
+    """Avaya Aura Communication Manager call records, the unformatted fixed-width layout (CM 4.0 and later).
+    Columns are 1-based: 1-4 time the call ended (hhmm), 5-8 duration (hours, minutes, tenths of a minute),
+    9 condition code, 18-32 dialed number, 33-42 calling number. One record is one call; the layout has no
+    call ID. The records carry no date, so a line `date YYYY-MM-DD` above them gives the day. The clock going
+    back by more than 12 hours means midnight has passed. Start = end minus duration. The layout has no
+    answer time, so no call is marked answered. Times have no offset, so --tz applies."""
+    date = avaya_date(text)
+    if date is None:
+        return [{"note": "no date given: add a line `date YYYY-MM-DD` above the records (the day the file "
+                         "covers); the records were not read"}]
+    rows, day, prev = [], 0, None
+    for k, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or re.fullmatch(r"\s*date\s+\S+\s*", line, re.I):
+            continue
+        field = line[0:8]
+        if len(line) < 42 or not field[:4].isdigit() or time_of_day_bad(field[:4]) or not field[4:8].isdigit():
+            rows.append({"note": f"line {k}: not an unformatted Avaya Aura record, or a time change (9999); skipped"})
+            continue
+        cur = int(field[0:2]) * 60 + int(field[2:4])
+        if prev is not None and prev - cur > 720:
+            day += 1
+        prev = cur
+        seconds = int(field[4]) * 3600 + int(field[5:7]) * 60 + int(field[7]) * 6
+        end = date + timedelta(days=day, minutes=cur)
+        rows.append({"callId": str(k), "group": str(k),
+                     "start": (end - timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S"),
+                     "end": end.strftime("%Y-%m-%d %H:%M:%S"),
+                     "caller": line[32:42].strip(), "callee": line[17:32].strip()})
+    return rows
+
+
+def time_of_day_bad(hhmm):
+    return int(hhmm[0:2]) > 23 or int(hhmm[2:4]) > 59
+
+
+def avaya_leg(n, row, tz, fmt_time, warn):
+    if "note" in row:
+        warn(f"row {n}: {row['note']}" if not row["note"].startswith("line") else row["note"])
+        return None
+    return generic_leg(n, row, AVAYA_MAP, {}, tz, fmt_time, warn)
+
+
 def structured_rows(text, fmt):
     if fmt == "freeswitch-json":
         return [fs_json_row(o) for o in json_records(text)]
@@ -489,6 +542,10 @@ def read_rows(f, fmt, columns=None, delimiter=None):
         return
     if fmt in TEAMS_STRUCTURED:
         for n, rec in enumerate(teams_rows(text), 1):
+            yield n, rec
+        return
+    if fmt in AVAYA_STRUCTURED:
+        for n, rec in enumerate(avaya_rows(text), 1):
             yield n, rec
         return
     if fmt in WEBEX_STRUCTURED:
@@ -1019,4 +1076,5 @@ READERS = {"asterisk": asterisk_leg, "asterisk-db": asterisk_leg, "freeswitch": 
            "cucm": cucm_leg, **{f: freeswitch_leg for f in FS_STRUCTURED}, "teams-json": teams_leg,
            "zoom-phone-json": zoom_leg,
            "genesys-json": genesys_leg,
-           "webex-json": webex_leg}
+           "webex-json": webex_leg,
+           "avaya-cdr": avaya_leg}
