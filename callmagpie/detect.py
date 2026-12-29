@@ -82,7 +82,7 @@ def detect(text, delimiter=None, columns=None):
             return Guess("asterisk", "--columns names Asterisk fields")
         return Guess(None, "--columns does not show which phone system wrote the file")
     if text.lstrip()[:1] in ("{", "[") and ('"call_path"' in text[:20000] or '"call_history"' in text[:20000]
-                                             or '"call_elements"' in text[:20000]):
+                                             or '"call_elements"' in text[:20000] or '"call_logs"' in text[:20000]):
         return Guess("zoom-phone-json", "its records have Zoom Phone call history (list or detail)")
     if text.lstrip()[:1] in ("{", "[") and '"conversationId"' in text[:20000] and '"participants"' in text[:20000]:
         return Guess("genesys-json", "its records have Genesys conversations with participants and sessions")
