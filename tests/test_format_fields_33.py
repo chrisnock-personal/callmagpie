@@ -96,6 +96,19 @@ def test_cucm_codecs_on_the_participants():
     assert callee["device"] == {"audioCodec": "G.729"}
 
 
+def test_cucm_client_matter_code_and_auth_description_are_vendor_fields():
+    # Made-up values: a billing code and an authorisation name, carried as vendor fields like the other CUCM columns.
+    header = CUCM_HEADER + ",clientMatterCode,authCodeDescription"
+    row = ("1,1,702,1798450000,5550101,1001,1001,1798450002,1798450062,60,16,16,"
+           "SEP00000000000A,SEP00000000000B,4,4,00000000-0000-4000-8000-000000000023,"
+           "CM-0042,Test Auth Team")
+    text = "\n".join([header, CUCM_TYPES + ",STRING,STRING", row])
+    rec = convert(io.StringIO(text), fmt="cucm", tz=timezone.utc).records[0]
+    vendor = rec["vendorSpecificFields"]
+    assert any(k.endswith(".clientMatterCode") and v == "CM-0042" for k, v in vendor.items())
+    assert any(k.endswith(".authCodeDescription") and v == "Test Auth Team" for k, v in vendor.items())
+
+
 def test_cucm_codecs_pass_the_schema():
     rec = cucm("1,1,700,1798450000,5550101,1001,1001,1798450002,1798450062,60,16,16,"
                "SEP00000000000A,SEP00000000000B,4,11,00000000-0000-4000-8000-000000000021").records[0]
