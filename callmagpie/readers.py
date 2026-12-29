@@ -264,10 +264,38 @@ TEAMS_MAP = {"callId": "callId", "group": "group", "start": "start", "answer": "
              "caller": "caller", "callee": "callee", "state": "state"}
 
 
+TEAMS_PHONE = re.compile(r"\+\d{4,15}")
+
+
+def teams_phone(endpoint):
+    """The phone number of a Graph endpoint, only when it is in E.164 form (+ and digits); else blank."""
+    if not isinstance(endpoint, dict):
+        return ""
+    for ident in (endpoint.get("associatedIdentity"), endpoint.get("identity")):
+        phone = ident.get("phone") if isinstance(ident, dict) else None
+        num = phone.get("id") if isinstance(phone, dict) else None
+        if isinstance(num, str) and TEAMS_PHONE.fullmatch(num.strip()):
+            return num.strip()
+    return ""
+
+
+def teams_parties(session):
+    """Caller and callee of one session: the first segment (by start) that has a number on that side,
+    else the session's own endpoint. Anything not in E.164 form, or missing, stays blank."""
+    segs = sorted((sg for sg in session.get("segments") or [] if isinstance(sg, dict)),
+                  key=lambda sg: sg.get("startDateTime") or "")
+    out = {}
+    for side in ("caller", "callee"):
+        out[side] = next((teams_phone(sg.get(side)) for sg in segs if teams_phone(sg.get(side))), "")
+        out[side] = out[side] or teams_phone(session.get(side))
+    return out
+
+
 def teams_rows(text):
     """Microsoft Graph callRecord JSON: one record, a page with "value", or several pages or files pasted
     one after another. One row per session (a session is one leg of a call); a session seen in two pages
-    counts once. Graph sessions and segments carry no phone numbers, so caller and callee stay blank."""
+    counts once. Caller and callee are filled only where an endpoint carries a phone number in E.164 form;
+    otherwise they stay blank, never guessed."""
     records = []
     for obj in json_records(text):
         if isinstance(obj, dict) and isinstance(obj.get("value"), list):
@@ -288,9 +316,11 @@ def teams_rows(text):
             failed = bool(s.get("failureInfo")) or any(sg.get("failureInfo") for sg in segs)
             starts = sorted(sg.get("startDateTime") for sg in segs if sg.get("startDateTime"))
             state = "missed" if failed else ("ended" if segs else "")
+            party = teams_parties(s)
             rows.append({"callId": rid, "group": rid, "start": s.get("startDateTime") or "",
                          "answer": starts[0] if state == "ended" and starts else "",
-                         "end": s.get("endDateTime") or "", "caller": "", "callee": "", "state": state})
+                         "end": s.get("endDateTime") or "", "caller": party["caller"],
+                         "callee": party["callee"], "state": state})
     return rows
 
 
