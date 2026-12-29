@@ -362,6 +362,8 @@ def convert(f, fmt="asterisk", cmap=None, states=None, tz=timezone.utc, time_for
     vendor["genesys-json"] = "com.genesys.cloud"
     names["webex-json"] = "Webex Calling"
     vendor["webex-json"] = "com.cisco.webex"
+    names["avaya-cdr"] = "Avaya Aura Communication Manager"
+    vendor["avaya-cdr"] = "com.avaya.cm"
     vendor.update({f: "org.freeswitch" for f in FS_STRUCTURED})
     opt = {"pbx": pbx, "internal": internal_re, "source_id": source_id,
            "queue_answers": fmt.startswith("asterisk"),
