@@ -28,7 +28,8 @@ FREESWITCH_COLUMNS = ("caller_id_name caller_id_number destination_number contex
 FS_STRUCTURED = ("freeswitch-json", "freeswitch-xml", "freeswitch-sqlite")
 TEAMS_STRUCTURED = ("teams-json",)
 ZOOM_STRUCTURED = ("zoom-phone-json",)
-FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED + ZOOM_STRUCTURED
+GENESYS_STRUCTURED = ("genesys-json",)
+FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED + ZOOM_STRUCTURED + GENESYS_STRUCTURED
 NO_HEADER = ("asterisk", "freeswitch")
 VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition", "amaflags",
                  "userfield", "did", "recordingfile", "peeraccount", "sequence",
@@ -373,6 +374,72 @@ def zoom_leg(n, row, tz, fmt_time, warn):
     return generic_leg(n, row, cmap, {}, tz, fmt_time, warn)
 
 
+GENESYS_MAP = {"callId": "callId", "group": "group", "start": "start", "answer": "answer", "end": "end",
+               "caller": "caller", "callee": "callee", "state": "state", "direction": "direction"}
+
+
+def genesys_number(value):
+    """Genesys ani/dnis can be "tel:+15550100" or "sip:...". Keep only plain phone numbers."""
+    v = (value or "").strip()
+    for prefix in ("tel:", "sip:"):
+        if v.startswith(prefix):
+            v = v[len(prefix):]
+    v = re.split(r"[;@]", v)[0].strip()
+    return v if re.fullmatch(r"\+?\d+", v) else ""
+
+
+def genesys_rows(text):
+    """Genesys Cloud conversation details: a query response ("conversations"), a jobs result, or one
+    conversation, several pages or files pasted one after another. One row per voice session; all the
+    sessions of one conversation share its callId, so the call is counted once. Chat, email and other
+    digital sessions are skipped and counted in a note. A session seen in two pages counts once."""
+    convs = []
+    for obj in json_records(text):
+        if isinstance(obj, dict) and isinstance(obj.get("conversations"), list):
+            convs.extend(obj["conversations"])
+        else:
+            convs.append(obj)
+    seen, rows, skipped = set(), [], 0
+    for conv in convs:
+        if not isinstance(conv, dict):
+            continue
+        cid = conv.get("conversationId") or ""
+        for p in conv.get("participants") or []:
+            pid = p.get("participantId") or ""
+            for s in p.get("sessions") or []:
+                key = (cid, pid, s.get("sessionId") or "")
+                if key in seen:
+                    continue
+                seen.add(key)
+                if (s.get("mediaType") or "") != "voice":
+                    skipped += 1
+                    continue
+                segs = s.get("segments") or []
+                starts = sorted(x.get("segmentStart") for x in segs if x.get("segmentStart"))
+                ends = sorted(x.get("segmentEnd") for x in segs if x.get("segmentEnd"))
+                answer = min((x["segmentStart"] for x in segs
+                              if x.get("segmentType") == "interact" and x.get("segmentStart")), default="")
+                # The documented direction: the session's own, else the conversation's originatingDirection.
+                direction = (s.get("direction") or conv.get("originatingDirection") or "").strip().lower()
+                row = {"callId": cid, "group": cid, "start": starts[0] if starts else "", "answer": answer,
+                       "end": ends[-1] if ends else "", "caller": genesys_number(s.get("ani")),
+                       "callee": genesys_number(s.get("dnis")), "direction": direction}
+                if answer:
+                    row["state"] = "ended"  # talk segment seen; other states are not guessed
+                rows.append(row)
+    if skipped:
+        rows.append({"note": f"{skipped} non-voice session(s) skipped (chat, email or messaging)"})
+    return rows
+
+
+def genesys_leg(n, row, tz, fmt_time, warn):
+    if "note" in row:
+        warn(f"row {n}: {row['note']}")
+        return None
+    cmap = GENESYS_MAP if row.get("state") else {k: v for k, v in GENESYS_MAP.items() if k != "state"}
+    return generic_leg(n, row, cmap, {}, tz, fmt_time, warn)
+
+
 def structured_rows(text, fmt):
     if fmt == "freeswitch-json":
         return [fs_json_row(o) for o in json_records(text)]
@@ -391,6 +458,10 @@ def read_rows(f, fmt, columns=None, delimiter=None):
         return
     if fmt in TEAMS_STRUCTURED:
         for n, rec in enumerate(teams_rows(text), 1):
+            yield n, rec
+        return
+    if fmt in GENESYS_STRUCTURED:
+        for n, rec in enumerate(genesys_rows(text), 1):
             yield n, rec
         return
     if fmt in FS_STRUCTURED:
@@ -911,4 +982,5 @@ def merge_asterisk_local_pairs(legs, warn):
 
 READERS = {"asterisk": asterisk_leg, "asterisk-db": asterisk_leg, "freeswitch": freeswitch_leg,
            "cucm": cucm_leg, **{f: freeswitch_leg for f in FS_STRUCTURED}, "teams-json": teams_leg,
-           "zoom-phone-json": zoom_leg}
+           "zoom-phone-json": zoom_leg,
+           "genesys-json": genesys_leg}
