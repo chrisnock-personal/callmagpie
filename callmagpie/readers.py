@@ -306,11 +306,17 @@ def zoom_number(obj, side):
     return (obj.get(f"{side}_did_number") or obj.get(f"{side}_ext_number") or "").strip()
 
 
+ZOOM_NUMBER_FIELDS = ("caller_did_number", "caller_ext_number", "callee_did_number", "callee_ext_number")
+
+
 def zoom_rows(text):
     """Zoom Phone call history JSON, in two parts that may come in any order or several pasted files:
     the list ("call_history", one row per call) and the detail (one per call, with "call_path": the call
-    legs). Each call's legs come from its detail; a call with only a list row gets one summary row and a
-    warning that its legs are missing. A call seen twice (in the list and in a detail) counts once."""
+    legs). Each call's legs come from its detail: "call_path", or "call_elements" (which replaces it in the
+    current docs). A call with only a list row gets one summary row and a warning that its legs are missing.
+    A call seen twice (in the list and in a detail) counts once. The per-user list (GET
+    /phone/users/{userId}/call_history) has no call id at the top; its rows are in "call_elements" and are
+    read as list rows, not as one call."""
     lists, details = [], []
     for doc in json_records(text):
         if not isinstance(doc, dict):
@@ -319,6 +325,8 @@ def zoom_rows(text):
             lists.extend(doc["call_history"])
         elif isinstance(doc.get("call_logs"), list):
             lists.extend(doc["call_logs"])
+        elif isinstance(doc.get("call_elements"), list) and not (doc.get("call_history_uuid") or doc.get("id")):
+            lists.extend(doc["call_elements"])
         elif "call_path" in doc or "call_elements" in doc:
             details.append(doc)
     detailed = {d.get("call_history_uuid") or d.get("id") or "" for d in details}
@@ -333,7 +341,7 @@ def zoom_rows(text):
 
     for d in details:
         uuid = d.get("call_history_uuid") or d.get("id") or ""
-        legs = d.get("call_path") or []
+        legs = d.get("call_path") or d.get("call_elements") or []
         if not legs:
             key = (uuid, "")
             if key not in seen:
@@ -341,12 +349,15 @@ def zoom_rows(text):
                 rows.append(row(uuid, d, False))
             continue
         for i, leg in enumerate(legs):
-            key = (uuid, leg.get("id") or str(i))
+            key = (uuid, leg.get("id") or leg.get("call_element_id") or str(i))
             if key in seen:
                 continue
             seen.add(key)
-            # A leg may not repeat the call's direction; take it from the call when it does not.
-            rows.append(row(uuid, {**leg, "direction": leg.get("direction") or d.get("direction") or ""}, False))
+            # A leg may not repeat its numbers or direction: take them from the call when the leg has none.
+            fields = {k: d[k] for k in ZOOM_NUMBER_FIELDS if d.get(k)}
+            fields.update({k: v for k, v in leg.items() if v not in (None, "")})
+            fields["direction"] = leg.get("direction") or d.get("direction") or ""
+            rows.append(row(uuid, fields, False))
     for item in lists:
         uuid = item.get("call_history_uuid") or item.get("id") or ""
         if uuid in detailed or (uuid, "") in seen:
@@ -364,7 +375,7 @@ def zoom_leg(n, row, tz, fmt_time, warn):
 
 
 GENESYS_MAP = {"callId": "callId", "group": "group", "start": "start", "answer": "answer", "end": "end",
-               "caller": "caller", "callee": "callee", "state": "state"}
+               "caller": "caller", "callee": "callee", "state": "state", "direction": "direction"}
 
 
 def genesys_number(value):
@@ -408,9 +419,11 @@ def genesys_rows(text):
                 ends = sorted(x.get("segmentEnd") for x in segs if x.get("segmentEnd"))
                 answer = min((x["segmentStart"] for x in segs
                               if x.get("segmentType") == "interact" and x.get("segmentStart")), default="")
+                # The documented direction: the session's own, else the conversation's originatingDirection.
+                direction = (s.get("direction") or conv.get("originatingDirection") or "").strip().lower()
                 row = {"callId": cid, "group": cid, "start": starts[0] if starts else "", "answer": answer,
                        "end": ends[-1] if ends else "", "caller": genesys_number(s.get("ani")),
-                       "callee": genesys_number(s.get("dnis"))}
+                       "callee": genesys_number(s.get("dnis")), "direction": direction}
                 if answer:
                     row["state"] = "ended"  # talk segment seen; other states are not guessed
                 rows.append(row)
