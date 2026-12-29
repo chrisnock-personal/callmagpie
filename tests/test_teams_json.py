@@ -116,3 +116,28 @@ def test_numbers_not_in_e164_form_stay_blank(tmp_path, run):
     text = json.dumps(json.loads(out))
     assert "7700900789" not in text
     assert "900789" not in text
+
+
+def test_phone_identity_in_associated_identity_fills_the_leg(tmp_path, run):
+    """Documented shape: associatedIdentity is one identity; a phone identity is {id: E.164, displayName}."""
+    seg = segment("g-7", "2026-01-05T15:00:05.0000000Z", "2026-01-05T15:01:00.0000000Z")
+    seg["caller"] = {"associatedIdentity": {"@odata.type": "#microsoft.graph.communicationsPhoneIdentity",
+                                            "id": "+15555550199", "displayName": "Test Caller"}}
+    sess = session("s-7", "2026-01-05T15:00:00.0000000Z", "2026-01-05T15:01:00.0000000Z", [seg])
+    f = tmp_path / "associated_phone.json"
+    f.write_text(json.dumps({"value": [record("00000000-0000-4000-8000-00000000000f", [sess])]}), encoding="utf-8")
+    code, out, err = run(f, "--format", "teams-json", "--tz", "UTC", "--json")
+    assert code == 0, err
+    assert "+15555550199" in json.dumps(json.loads(out))
+
+
+def test_a_user_guid_in_associated_identity_is_not_a_number(tmp_path, run):
+    seg = segment("g-8", "2026-01-05T16:00:05.0000000Z", "2026-01-05T16:01:00.0000000Z")
+    seg["caller"] = {"associatedIdentity": {"@odata.type": "#microsoft.graph.communicationsUserIdentity",
+                                            "id": "00000000-0000-4000-8000-0000000000aa", "displayName": "Test User"}}
+    sess = session("s-8", "2026-01-05T16:00:00.0000000Z", "2026-01-05T16:01:00.0000000Z", [seg])
+    f = tmp_path / "user_guid.json"
+    f.write_text(json.dumps({"value": [record("00000000-0000-4000-8000-000000000010", [sess])]}), encoding="utf-8")
+    code, out, err = run(f, "--format", "teams-json", "--tz", "UTC", "--json")
+    assert code == 0, err
+    assert "00000000-0000-4000-8000-0000000000aa" not in json.dumps(json.loads(out))
