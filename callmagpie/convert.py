@@ -354,6 +354,8 @@ def convert(f, fmt="asterisk", cmap=None, states=None, tz=timezone.utc, time_for
     vendor = {"asterisk": "org.asterisk", "asterisk-db": "org.asterisk", "freeswitch": "org.freeswitch",
               "cucm": "com.cisco.ucm"}
     names.update({f: "FreeSWITCH" for f in FS_STRUCTURED})
+    names["teams-json"] = "Microsoft Teams"
+    vendor["teams-json"] = "com.microsoft.teams"
     vendor.update({f: "org.freeswitch" for f in FS_STRUCTURED})
     opt = {"pbx": pbx, "internal": internal_re, "source_id": source_id,
            "queue_answers": fmt.startswith("asterisk"),

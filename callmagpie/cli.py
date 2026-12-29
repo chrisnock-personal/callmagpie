@@ -17,7 +17,7 @@ from .compare import compare, figures, render as render_compare
 from .callview import describe, render_call
 from .convert import check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
-from .readers import (FORMATS, FS_STRUCTURED, MAP_KEYS, NO_HEADER, STATES, map_state, parse_time, parse_tz,
+from .readers import (FORMATS, FS_STRUCTURED, MAP_KEYS, NO_HEADER, STATES, TEAMS_STRUCTURED, map_state, parse_time, parse_tz,
                       read_header, read_rows, sqlite_to_json)
 from .report import analyse, by_number_and_queue, dur, mask_text, masker, outcome, party_masker, render
 
@@ -125,7 +125,7 @@ def not_recognised(text, guess, a):
 def uneven_rows(text, fmt, columns, delimiter):
     """A warning when rows do not have the same number of fields as the header:
     their values may sit under the wrong name."""
-    if fmt in NO_HEADER and not columns or fmt in FS_STRUCTURED:
+    if fmt in NO_HEADER and not columns or fmt in FS_STRUCTURED or fmt in TEAMS_STRUCTURED:
         return []
     rows = first_rows(text, delimiter, None)
     width = len(columns) if columns else len(rows[0]) if rows else 0
