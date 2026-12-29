@@ -374,7 +374,7 @@ def zoom_leg(n, row, tz, fmt_time, warn):
 
 
 GENESYS_MAP = {"callId": "callId", "group": "group", "start": "start", "answer": "answer", "end": "end",
-               "caller": "caller", "callee": "callee", "state": "state"}
+               "caller": "caller", "callee": "callee", "state": "state", "direction": "direction"}
 
 
 def genesys_number(value):
@@ -418,9 +418,11 @@ def genesys_rows(text):
                 ends = sorted(x.get("segmentEnd") for x in segs if x.get("segmentEnd"))
                 answer = min((x["segmentStart"] for x in segs
                               if x.get("segmentType") == "interact" and x.get("segmentStart")), default="")
+                # The documented direction: the session's own, else the conversation's originatingDirection.
+                direction = (s.get("direction") or conv.get("originatingDirection") or "").strip().lower()
                 row = {"callId": cid, "group": cid, "start": starts[0] if starts else "", "answer": answer,
                        "end": ends[-1] if ends else "", "caller": genesys_number(s.get("ani")),
-                       "callee": genesys_number(s.get("dnis"))}
+                       "callee": genesys_number(s.get("dnis")), "direction": direction}
                 if answer:
                     row["state"] = "ended"  # talk segment seen; other states are not guessed
                 rows.append(row)
