@@ -17,7 +17,8 @@ from .compare import compare, figures, render as render_compare
 from .callview import describe, render_call
 from .convert import check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
-from .readers import (FORMATS, FS_STRUCTURED, GENESYS_STRUCTURED, MAP_KEYS, WEBEX_STRUCTURED, AVAYA_STRUCTURED, NO_HEADER, STATES, TEAMS_STRUCTURED,
+from . import meetings
+from .readers import (FORMATS, FS_STRUCTURED, GENESYS_STRUCTURED, MAP_KEYS, WEBEX_STRUCTURED, AVAYA_STRUCTURED, NO_HEADER, STATES, TEAMS_STRUCTURED, ZOOM_MEETINGS,
                       ZOOM_STRUCTURED, map_state, parse_time, parse_tz, read_header, read_rows, sqlite_to_json)
 from .report import analyse, by_number_and_queue, dur, mask_text, masker, outcome, party_masker, render
 
@@ -173,6 +174,8 @@ def read_calls(a):
         raise InputError(not_recognised(text, guess, a))
     if cmap and fmt != "csv":
         raise InputError(f"--map is for other CSV files and does not work with --format {fmt}")
+    if fmt in ZOOM_MEETINGS:
+        return None, fmt, how, text, cmap, states
     if a.cmr and fmt != "cucm":
         raise InputError("--cmr works with Cisco files only")
     if a.queue_log and not fmt.startswith("asterisk"):
@@ -365,6 +368,21 @@ def run_compare(a):
     return 0
 
 
+def run_meetings(a, how, text):
+    """Zoom Meetings: a summary of meetings, never calls. Views that need call rows are refused."""
+    if a.preview or a.list or a.call or a.open_cdr or a.open_hours or a.by_group or a.cmr or a.queue_log:
+        raise InputError("Zoom Meetings input shows a meetings summary only; leave out the call views and files")
+    if not a.preview:
+        print(f"Read as {NAMES[meetings.FORMAT]}: {how}.", file=sys.stderr)
+    s = meetings.summarise(text)
+    for w in s["warnings"][:MAX_WARNINGS]:
+        print(f"warning: {printable(w)}", file=sys.stderr)
+    result = json.dumps({"view": "meetings", "format": meetings.FORMAT, "warnings": s["warnings"],
+                         "summary": s}, indent=2) + "\n" if a.json else meetings.render(s)
+    write(a.output, result)
+    return 0
+
+
 def run(a):
     check_outputs(a)
     if sum(p == "-" for p in (a.input, a.compare, a.cmr, a.queue_log)) > 1:
@@ -375,6 +393,8 @@ def run(a):
         return run_compare(a)
     week = hours.parse(a.open_hours)
     calls, fmt, how, text, cmap, states = read_calls(a)
+    if fmt in ZOOM_MEETINGS:
+        return run_meetings(a, how, text)
     if calls is None:
         print("error: the input is empty", file=sys.stderr)
         return 1

@@ -15,6 +15,7 @@ NAMES = {"asterisk": "Asterisk Master.csv", "asterisk-db": "Asterisk CDR table (
          "freeswitch": "FreeSWITCH mod_cdr_csv", "cucm": "Cisco Unified CM CDR",
          "csv": "a CSV file, with your column map",
          "zoom-phone-json": "Zoom Phone call history (API JSON: list and detail; made-up samples only so far)",
+         "zoom-meetings-json": "Zoom Meetings (dashboard list and participants JSON; a summary, not calls; made-up samples only)",
          "teams-json": "Microsoft Teams call records (Graph callRecord JSON; made-up samples only so far)",
          "genesys-json": "Genesys Cloud CX conversation details (JSON; made-up samples only so far)",
          "webex-json": "Webex Calling detailed call history (JSON; made-up samples only so far)",
@@ -92,6 +93,10 @@ def detect(text, delimiter=None, columns=None):
         if "disposition" in columns:
             return Guess("asterisk", "--columns names Asterisk fields")
         return Guess(None, "--columns does not show which phone system wrote the file")
+    if text.lstrip()[:1] in ("{", "[") and (('"meetings"' in text[:20000] and '"uuid"' in text[:20000])
+                                             or ('"meeting_number"' in text[:20000] and '"participants"' in text[:20000])) \
+            and '"call_path"' not in text[:20000] and '"call_logs"' not in text[:20000]:
+        return Guess("zoom-meetings-json", "its records have Zoom Meetings (dashboard list or participants)")
     if text.lstrip()[:1] in ("{", "[") and ('"call_path"' in text[:20000] or '"call_history"' in text[:20000]
                                              or '"call_elements"' in text[:20000] or '"call_logs"' in text[:20000]):
         return Guess("zoom-phone-json", "its records have Zoom Phone call history (list or detail)")

@@ -133,6 +133,9 @@ def recognise(s, data):
     if s["map"] and set(s["map"].values()) <= set(read_header(text)):
         return text, "csv", "a column map was given", None
     guess = detect(text, None, columns)
+    if guess.format == "zoom-meetings-json":
+        # A meetings summary is command-line only for now (its web view needs an approved mock-up).
+        raise Problem("Zoom Meetings files are summarised by the command line only, for now.")
     if guess.format:
         return text, guess.format, guess.reason, columns
     if guess.advised or columns:
