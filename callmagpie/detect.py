@@ -14,6 +14,7 @@ from .readers import (ASTERISK_COLUMNS, DISPOSITIONS, FREESWITCH_COLUMNS, parse_
 NAMES = {"asterisk": "Asterisk Master.csv", "asterisk-db": "Asterisk CDR table (FreePBX)",
          "freeswitch": "FreeSWITCH mod_cdr_csv", "cucm": "Cisco Unified CM CDR",
          "csv": "a CSV file, with your column map",
+         "zoom-phone-json": "Zoom Phone call history (API JSON: list and detail; made-up samples only so far)",
          "teams-json": "Microsoft Teams call records (Graph callRecord JSON; made-up samples only so far)",
          "freeswitch-json": "FreeSWITCH mod_cdr_json (unverified: no real export checked yet)",
          "freeswitch-xml": "FreeSWITCH mod_cdr_xml (unverified: no real export checked yet)",
@@ -79,6 +80,9 @@ def detect(text, delimiter=None, columns=None):
         if "disposition" in columns:
             return Guess("asterisk", "--columns names Asterisk fields")
         return Guess(None, "--columns does not show which phone system wrote the file")
+    if text.lstrip()[:1] in ("{", "[") and ('"call_path"' in text[:20000] or '"call_history"' in text[:20000]
+                                             or '"call_elements"' in text[:20000]):
+        return Guess("zoom-phone-json", "its records have Zoom Phone call history (list or detail)")
     if text.lstrip()[:1] in ("{", "[") and '"sessions"' in text[:20000] and '"segments"' in text[:20000]:
         return Guess("teams-json", "its records have Microsoft Graph call sessions and segments")
     if text.lstrip()[:1] in ("{", "[") and '"variables"' in text[:20000] and '"caller' in text[:20000]:
