@@ -137,6 +137,25 @@ Give `--tz` the phone system's own zone. Times without an offset are read in tha
 
 A file is recognised only when its contents fully match. If not, CallMagpie says what it saw and stops; it does not guess. `--format` sets the phone system by hand.
 
+### FreeSWITCH queue fields
+
+The default `example` template of `mod_cdr_csv` has no queue fields. Without them, a call that waited in a queue cannot say which agent answered it or why the queue let it go, so queue figures are missing. To get them, add these fields to the template after the 16 default fields, in this order, and pass the full list with `--columns`:
+
+| Field | What it gives |
+|---|---|
+| `cc_queue` | the queue the call went through |
+| `cc_agent` | the agent who answered (for example `1000@default`) |
+| `cc_queue_joined_epoch` | when the call joined the queue |
+| `cc_queue_answered_epoch` | when an agent answered |
+| `cc_cancel_reason` | why the queue let go: `TIMEOUT`, `NO_AGENT_TIMEOUT`, `BREAK_OUT`, `EXIT_WITH_KEY` |
+| `read_rate`, `write_rate` | the sample rates of the audio |
+
+```sh
+callmagpie Master.csv --columns caller_id_name,caller_id_number,destination_number,context,start_stamp,answer_stamp,end_stamp,duration,billsec,hangup_cause,uuid,bleg_uuid,accountcode,read_codec,write_codec,cc_queue,cc_agent,cc_queue_joined_epoch,cc_queue_answered_epoch,cc_cancel_reason,read_rate,write_rate --preview
+```
+
+The field names above come from CallMagpie's reader. The template line must write the same fields in the same order as `--columns`; check with `--preview` before trusting the figures.
+
 ### Another CSV
 
 ```sh
