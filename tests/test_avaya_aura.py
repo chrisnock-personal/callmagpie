@@ -47,3 +47,24 @@ def test_numbers_come_from_their_columns_and_one_record_is_one_call():
     assert row["caller"] == "5550100" and row["callee"] == "5550199"
     assert row["callId"] == "2"  # the line number: this layout has no call ID
     assert "answer" not in row  # no answer time in this layout: not guessed
+
+
+def test_nul_bytes_around_each_record_do_not_skip_the_records():
+    """A raw capture has NULs after each record (positions 107-109) and CR LF; the next line starts with NULs."""
+    recs = [record("0930", "0300", "9", "", "5550100"), record("0945", "0010", "A", "5550199", "5550123"),
+            record("1002", "0005", "0", "5550111", "5550122")]
+    text = "date 2026-01-05\r\n" + "".join("\x00\x00\x00" + r + "\x00\x00\x00\r\n" for r in recs)
+    rows = avaya_rows(text)
+    assert [r.get("note") for r in rows if "note" in r] == []
+    assert [r["end"] for r in rows] == ["2026-01-05 09:30:00", "2026-01-05 09:45:00", "2026-01-05 10:02:00"]
+    assert [r["caller"] for r in rows] == ["5550100", "5550123", "5550122"]
+
+
+def test_condition_code_gives_the_direction_and_others_are_not_guessed():
+    text = "date 2026-01-05\n" + "\n".join([
+        record("0930", "0300", "9", "", "5550100"),
+        record("0945", "0010", "A", "5550199", "5550123"),
+        record("1002", "0005", "0", "5550111", "5550122"),
+    ])
+    rows = avaya_rows(text)
+    assert [r["direction"] for r in rows] == ["inbound", "outbound", ""]

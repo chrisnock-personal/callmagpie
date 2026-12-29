@@ -499,7 +499,10 @@ def webex_leg(n, row, tz, fmt_time, warn):
 
 
 AVAYA_MAP = {"callId": "callId", "group": "group", "start": "start", "end": "end",
-             "caller": "caller", "callee": "callee"}
+             "caller": "caller", "callee": "callee", "direction": "direction"}
+# Condition code (position 9) as the field descriptions give it: 9 incoming or tandem, A outgoing.
+# Other codes do not say the direction, so none is guessed.
+AVAYA_DIRECTIONS = {"9": "inbound", "A": "outbound"}
 
 
 def avaya_date(text):
@@ -510,7 +513,9 @@ def avaya_date(text):
 def avaya_rows(text):
     """Avaya Aura Communication Manager call records, the unformatted fixed-width layout (CM 4.0 and later).
     Columns are 1-based: 1-4 time the call ended (hhmm), 5-8 duration (hours, minutes, tenths of a minute),
-    9 condition code, 18-32 dialed number, 33-42 calling number. One record is one call; the layout has no
+    9 condition code (direction, see AVAYA_DIRECTIONS), 18-32 dialed number, 33-42 calling number. Trailing or
+    leading NUL bytes and carriage returns (positions 107-109 are NULs in a raw capture) are removed first.
+    One record is one call; the layout has no
     call ID. The records carry no date, so a line `date YYYY-MM-DD` above them gives the day. The clock going
     back by more than 12 hours means midnight has passed. Start = end minus duration. The layout has no
     answer time, so no call is marked answered. Times have no offset, so --tz applies."""
@@ -520,6 +525,7 @@ def avaya_rows(text):
                          "covers); the records were not read"}]
     rows, day, prev = [], 0, None
     for k, line in enumerate(text.splitlines(), 1):
+        line = line.strip("\x00\r")
         if not line.strip() or re.fullmatch(r"\s*date\s+\S+\s*", line, re.I):
             continue
         field = line[0:8]
@@ -535,7 +541,8 @@ def avaya_rows(text):
         rows.append({"callId": str(k), "group": str(k),
                      "start": (end - timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S"),
                      "end": end.strftime("%Y-%m-%d %H:%M:%S"),
-                     "caller": line[32:42].strip(), "callee": line[17:32].strip()})
+                     "caller": line[32:42].strip(), "callee": line[17:32].strip(),
+                     "direction": AVAYA_DIRECTIONS.get(line[8], "")})
     return rows
 
 
