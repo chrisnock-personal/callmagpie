@@ -133,6 +133,7 @@ Give `--tz` the phone system's own zone. Times without an offset are read in tha
 | FreePBX, or any Asterisk CDR table | the `cdr` table exported with its header row | yes |
 | FreeSWITCH | `Master.csv` (`mod_cdr_csv`) | yes with the default fields, else add `--columns` |
 | Cisco Unified CM | CDR file, with `--cmr` for call quality | yes |
+| Microsoft Teams | Call records from Microsoft Graph (`callRecords`, JSON) | yes; tested with made-up samples only. The records hold no phone numbers, so caller and called are blank |
 | Anything else | CSV with a header row | no: describe the columns with `--map` |
 
 A file is recognised only when its contents fully match. If not, CallMagpie says what it saw and stops; it does not guess. `--format` sets the phone system by hand.

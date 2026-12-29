@@ -26,7 +26,8 @@ FREESWITCH_COLUMNS = ("caller_id_name caller_id_number destination_number contex
 # FreeSWITCH logs written by mod_cdr_json, mod_cdr_xml and mod_cdr_sqlite. Each record is read into the same
 # variable names as mod_cdr_csv, so they reuse the FreeSWITCH reader. Not yet checked against real exports.
 FS_STRUCTURED = ("freeswitch-json", "freeswitch-xml", "freeswitch-sqlite")
-FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED
+TEAMS_STRUCTURED = ("teams-json",)
+FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED
 NO_HEADER = ("asterisk", "freeswitch")
 VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition", "amaflags",
                  "userfield", "did", "recordingfile", "peeraccount", "sequence",
@@ -254,6 +255,44 @@ def sqlite_to_json(data):
         raise ValueError(str(e)) from None
 
 
+TEAMS_MAP = {"callId": "callId", "group": "group", "start": "start", "answer": "answer", "end": "end",
+             "caller": "caller", "callee": "callee", "state": "state"}
+
+
+def teams_rows(text):
+    """Microsoft Graph callRecord JSON: one record, a page with "value", or several pages or files pasted
+    one after another. One row per session (a session is one leg of a call); a session seen in two pages
+    counts once. Graph sessions and segments carry no phone numbers, so caller and callee stay blank."""
+    records = []
+    for obj in json_records(text):
+        if isinstance(obj, dict) and isinstance(obj.get("value"), list):
+            records.extend(obj["value"])
+        else:
+            records.append(obj)
+    seen, rows = set(), []
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        rid = rec.get("id") or ""
+        for s in rec.get("sessions") or []:
+            key = (rid, s.get("id") or json.dumps(s, sort_keys=True))
+            if key in seen:
+                continue
+            seen.add(key)
+            segs = s.get("segments") or []
+            failed = bool(s.get("failureInfo")) or any(sg.get("failureInfo") for sg in segs)
+            starts = sorted(sg.get("startDateTime") for sg in segs if sg.get("startDateTime"))
+            state = "missed" if failed else ("ended" if segs else "")
+            rows.append({"callId": rid, "group": rid, "start": s.get("startDateTime") or "",
+                         "answer": starts[0] if state == "ended" and starts else "",
+                         "end": s.get("endDateTime") or "", "caller": "", "callee": "", "state": state})
+    return rows
+
+
+def teams_leg(n, row, tz, fmt_time, warn):
+    return generic_leg(n, row, TEAMS_MAP, {}, tz, fmt_time, warn)
+
+
 def structured_rows(text, fmt):
     if fmt == "freeswitch-json":
         return [fs_json_row(o) for o in json_records(text)]
@@ -266,6 +305,10 @@ def read_rows(f, fmt, columns=None, delimiter=None):
     """Yield (row number, {column: value}). Headerless formats use columns or
     the format's default order; others read the header row."""
     text = f.read()
+    if fmt in TEAMS_STRUCTURED:
+        for n, rec in enumerate(teams_rows(text), 1):
+            yield n, rec
+        return
     if fmt in FS_STRUCTURED:
         for n, rec in enumerate(structured_rows(text, fmt), 1):
             if rec:
@@ -783,4 +826,4 @@ def merge_asterisk_local_pairs(legs, warn):
 
 
 READERS = {"asterisk": asterisk_leg, "asterisk-db": asterisk_leg, "freeswitch": freeswitch_leg,
-           "cucm": cucm_leg, **{f: freeswitch_leg for f in FS_STRUCTURED}}
+           "cucm": cucm_leg, **{f: freeswitch_leg for f in FS_STRUCTURED}, "teams-json": teams_leg}
