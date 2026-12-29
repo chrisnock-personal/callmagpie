@@ -56,6 +56,16 @@ def test_rates_and_codecs_are_kept_as_vendor_fields():
     assert any(k.endswith(".write_rate") for k in keys)
 
 
+def test_hold_time_is_kept_as_a_vendor_field_when_the_template_has_it():
+    # hold_accum_seconds (FreeSWITCH, time on hold per call) is only in the CSV when the template names it.
+    columns = QUEUE_COLUMNS + ["hold_accum_seconds"]
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=columns, extrasaction="ignore")
+    w.writerow(fs_row(hold_accum_seconds="12"))
+    rec = convert(io.StringIO(buf.getvalue()), fmt="freeswitch", columns=columns, tz=timezone.utc).records[0]
+    assert any(k.endswith(".hold_accum_seconds") and v == "12" for k, v in rec["vendorSpecificFields"].items())
+
+
 def test_cucm_codec_names():
     assert cucm_codec("4") == "G.711 u-law 64k"
     assert cucm_codec("11") == "G.729"
