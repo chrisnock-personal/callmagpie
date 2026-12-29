@@ -60,11 +60,36 @@ def test_nul_bytes_around_each_record_do_not_skip_the_records():
     assert [r["caller"] for r in rows] == ["5550100", "5550123", "5550122"]
 
 
-def test_condition_code_gives_the_direction_and_others_are_not_guessed():
+def test_condition_code_gives_the_direction_and_unlisted_codes_are_not_guessed():
     text = "date 2026-01-05\n" + "\n".join([
         record("0930", "0300", "9", "", "5550100"),
         record("0945", "0010", "A", "5550199", "5550123"),
-        record("1002", "0005", "0", "5550111", "5550122"),
+        record("1002", "0005", "5", "5550111", "5550122"),
     ])
     rows = avaya_rows(text)
     assert [r["direction"] for r in rows] == ["inbound", "outbound", ""]
+
+
+def test_every_documented_condition_code_maps_to_its_direction():
+    codes = {"0": "internal", "J": "inbound", "B": "outbound", "K": "outbound", "M": "outbound",
+             "7": "outbound", "A": "outbound", "9": "inbound"}
+    text = "date 2026-01-05\n" + "\n".join(record("0930", "0100", c, "5550199", "5550100") for c in codes)
+    rows = avaya_rows(text)
+    assert [r["direction"] for r in rows] == list(codes.values())
+
+
+def test_duration_9999_is_a_time_change_not_a_duration(tmp_path, run):
+    """Duration 9999 means the call was in progress during a time change: no start time is worked out
+    from it, and the reader says so."""
+    text = "date 2026-01-05\n" + "\n".join([
+        record("1000", "9999", "A", "5550199", "5550100"),
+        record("1005", "0005", "A", "5550199", "5550101"),
+    ])
+    rows = avaya_rows(text)
+    assert rows[0]["start"] == "" and rows[0]["end"] == "2026-01-05 10:00:00"
+    assert rows[1]["start"] == "2026-01-05 10:04:30"  # 0005 is half a minute (tenths)
+    f = tmp_path / "cdr_9999.txt"
+    f.write_text(text + "\n", encoding="utf-8")
+    code, out, err = run(f, "--format", "avaya-cdr", "--tz", "UTC", "--json")
+    assert code == 0, err
+    assert "duration 9999" in err

@@ -272,10 +272,13 @@ def teams_phone(endpoint):
     if not isinstance(endpoint, dict):
         return ""
     for ident in (endpoint.get("associatedIdentity"), endpoint.get("identity")):
-        phone = ident.get("phone") if isinstance(ident, dict) else None
-        num = phone.get("id") if isinstance(phone, dict) else None
-        if isinstance(num, str) and TEAMS_PHONE.fullmatch(num.strip()):
-            return num.strip()
+        if not isinstance(ident, dict):
+            continue
+        phone = ident.get("phone")
+        # A phone identity is {id: E.164}; the older shape nests it under "phone". A user GUID never matches.
+        for num in (ident.get("id"), phone.get("id") if isinstance(phone, dict) else None):
+            if isinstance(num, str) and TEAMS_PHONE.fullmatch(num.strip()):
+                return num.strip()
     return ""
 
 
@@ -392,9 +395,11 @@ def zoom_rows(text):
             rows.append(row(uuid, fields, False))
     for item in lists:
         uuid = item.get("call_history_uuid") or item.get("id") or ""
-        if uuid in detailed or (uuid, "") in seen:
+        # One call can have several elements (legs) in the per-user list; each is its own row.
+        element = item.get("call_element_id") or ""
+        if uuid in detailed or (uuid, element) in seen:
             continue
-        seen.add((uuid, ""))
+        seen.add((uuid, element))
         rows.append(row(uuid, item, True))
     return rows
 
@@ -420,6 +425,9 @@ def genesys_number(value):
     return v if re.fullmatch(r"\+?\d+", v) else ""
 
 
+GENESYS_PERSON_PURPOSES = ("agent", "user")
+
+
 def genesys_rows(text):
     """Genesys Cloud conversation details: a query response ("conversations"), a jobs result, or one
     conversation, several pages or files pasted one after another. One row per voice session; all the
@@ -438,6 +446,7 @@ def genesys_rows(text):
         cid = conv.get("conversationId") or ""
         for p in conv.get("participants") or []:
             pid = p.get("participantId") or ""
+            purpose = (p.get("purpose") or "").lower()
             for s in p.get("sessions") or []:
                 key = (cid, pid, s.get("sessionId") or "")
                 if key in seen:
@@ -449,8 +458,12 @@ def genesys_rows(text):
                 segs = s.get("segments") or []
                 starts = sorted(x.get("segmentStart") for x in segs if x.get("segmentStart"))
                 ends = sorted(x.get("segmentEnd") for x in segs if x.get("segmentEnd"))
-                answer = min((x["segmentStart"] for x in segs
-                              if x.get("segmentType") == "interact" and x.get("segmentStart")), default="")
+                # A customer can sit in Interact for a whole interaction, and voicemail is not a person: the
+                # answer comes only from an interact segment of an agent or user participant.
+                answer = ""
+                if purpose in GENESYS_PERSON_PURPOSES:
+                    answer = min((x["segmentStart"] for x in segs
+                                  if x.get("segmentType") == "interact" and x.get("segmentStart")), default="")
                 # The documented direction: the session's own, else the conversation's originatingDirection.
                 direction = (s.get("direction") or conv.get("originatingDirection") or "").strip().lower()
                 row = {"callId": cid, "group": cid, "start": starts[0] if starts else "", "answer": answer,
@@ -533,7 +546,10 @@ AVAYA_MAP = {"callId": "callId", "group": "group", "start": "start", "end": "end
              "caller": "caller", "callee": "callee", "direction": "direction"}
 # Condition code (position 9) as the field descriptions give it: 9 incoming or tandem, A outgoing.
 # Other codes do not say the direction, so none is guessed.
-AVAYA_DIRECTIONS = {"9": "inbound", "A": "outbound"}
+# From the field descriptions: 0 intraswitch (internal); B, K, M outgoing (outbound); J incoming trunk (inbound).
+# 7 (ARS) overrides A per the same page, so it is read as outbound: an inference, not checked on a switch.
+AVAYA_DIRECTIONS = {"0": "internal", "9": "inbound", "J": "inbound",
+                    "A": "outbound", "B": "outbound", "K": "outbound", "M": "outbound", "7": "outbound"}
 
 
 def avaya_date(text):
@@ -567,13 +583,18 @@ def avaya_rows(text):
         if prev is not None and prev - cur > 720:
             day += 1
         prev = cur
-        seconds = int(field[4]) * 3600 + int(field[5:7]) * 60 + int(field[7]) * 6
         end = date + timedelta(days=day, minutes=cur)
-        rows.append({"callId": str(k), "group": str(k),
-                     "start": (end - timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S"),
-                     "end": end.strftime("%Y-%m-%d %H:%M:%S"),
-                     "caller": line[32:42].strip(), "callee": line[17:32].strip(),
-                     "direction": AVAYA_DIRECTIONS.get(line[8], "")})
+        row = {"callId": str(k), "group": str(k), "start": "",
+               "end": end.strftime("%Y-%m-%d %H:%M:%S"),
+               "caller": line[32:42].strip(), "callee": line[17:32].strip(),
+               "direction": AVAYA_DIRECTIONS.get(line[8], "")}
+        if field[4:8] == "9999":
+            # In progress during a time change: the duration is not a real one, so no start is worked out.
+            row["warning"] = "duration 9999 (in progress during a time change); start time left blank"
+        else:
+            seconds = int(field[4]) * 3600 + int(field[5:7]) * 60 + int(field[7]) * 6
+            row["start"] = (end - timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S")
+        rows.append(row)
     return rows
 
 
@@ -585,6 +606,8 @@ def avaya_leg(n, row, tz, fmt_time, warn):
     if "note" in row:
         warn(f"row {n}: {row['note']}" if not row["note"].startswith("line") else row["note"])
         return None
+    if row.get("warning"):
+        warn(f"row {n}: {row['warning']}")
     return generic_leg(n, row, AVAYA_MAP, {}, tz, fmt_time, warn)
 
 

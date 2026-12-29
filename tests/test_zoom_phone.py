@@ -114,3 +114,20 @@ def test_a_call_logs_page_is_detected(tmp_path, run):
     code, out, err = run(f, "--tz", "UTC", "--json")
     assert code == 0, err
     assert "Zoom Phone" in out + err
+
+
+def test_per_user_elements_of_one_call_are_each_a_row(tmp_path, run):
+    """Two call_elements with the same call_history_uuid are two legs of one call: two rows, not one.
+    A repeated element (same call_element_id) still counts once."""
+    e1 = list_item(UUID_A, "2026-01-05T09:00:00Z", "2026-01-05T09:00:05Z", "2026-01-05T09:01:00Z", duration=60)
+    e1["call_element_id"] = "el-1"
+    e2 = list_item(UUID_A, "2026-01-05T09:01:00Z", "2026-01-05T09:01:05Z", "2026-01-05T09:02:00Z", duration=60)
+    e2["call_element_id"] = "el-2"
+    page = {"page_size": 30, "next_page_token": "", "call_elements": [e1, e2, dict(e1)]}
+    f = tmp_path / "elements.json"
+    f.write_text(json.dumps(page), encoding="utf-8")
+    # The CLI shows one call with both legs, so count the rows the reader returns.
+    from callmagpie.readers import zoom_rows
+    rows = list(zoom_rows(json.dumps(page)))
+    assert len(rows) == 2
+    assert {r["callId"] for r in rows} == {UUID_A}

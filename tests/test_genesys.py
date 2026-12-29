@@ -4,6 +4,8 @@ import json
 PID_CUST = "11111111-aaaa-4bbb-8ccc-000000000001"
 PID_ACD = "11111111-aaaa-4bbb-8ccc-000000000002"
 PID_CHAT = "11111111-aaaa-4bbb-8ccc-000000000003"
+PID_AGENT = "11111111-aaaa-4bbb-8ccc-000000000004"
+PID_VM = "11111111-aaaa-4bbb-8ccc-000000000005"
 
 
 def seg(kind, start, end):
@@ -25,7 +27,8 @@ def answered_call(cid, sid="S-1"):
     segs = [seg("alert", "2026-01-05T09:00:00Z", "2026-01-05T09:00:05Z"),
             seg("interact", "2026-01-05T09:00:05Z", "2026-01-05T09:03:00Z")]
     return conv(cid, [(PID_CUST, "customer", [session(sid, segments=segs)]),
-                      (PID_ACD, "acd", [session(sid + "-acd", segments=segs)])])
+                      (PID_ACD, "acd", [session(sid + "-acd", segments=segs)]),
+                      (PID_AGENT, "agent", [session(sid + "-agent", segments=segs)])])
 
 
 def test_detection_names_genesys(tmp_path, run):
@@ -92,3 +95,34 @@ def test_direction_is_read_from_the_documented_fields(tmp_path, run):
     code, out, err = run(f2, "--tz", "UTC", "--json")
     assert code == 0, err
     assert json.loads(out)["call"]["direction"] == "inbound"
+
+
+ALERT_ONLY = [seg("alert", "2026-01-05T09:00:00Z", "2026-01-05T09:00:20Z"),
+              seg("interact", "2026-01-05T09:00:20Z", "2026-01-05T09:05:00Z")]
+
+
+def test_customer_in_interact_with_no_agent_is_not_answered():
+    """Repro from the vendor docs: the customer can stay in Interact for the whole interaction, so an
+    abandoned call (customer and ACD only, no agent or user) is not answered."""
+    from callmagpie.readers import genesys_rows
+    c = conv("CONV-ABANDON", [(PID_CUST, "customer", [session("S-1", segments=ALERT_ONLY)]),
+                              (PID_ACD, "acd", [session("S-1-acd", segments=ALERT_ONLY)])])
+    rows = genesys_rows(json.dumps({"conversations": [c]}))
+    assert rows and all(r.get("answer", "") == "" for r in rows)
+    assert all("state" not in r for r in rows)
+
+
+def test_a_voicemail_interact_is_not_an_answer():
+    from callmagpie.readers import genesys_rows
+    c = conv("CONV-VM", [(PID_CUST, "customer", [session("S-2", segments=ALERT_ONLY)]),
+                         (PID_VM, "voicemail", [session("S-2-vm", segments=ALERT_ONLY)])])
+    rows = genesys_rows(json.dumps({"conversations": [c]}))
+    assert rows and all(r.get("answer", "") == "" for r in rows)
+
+
+def test_an_agent_interact_is_the_answer():
+    from callmagpie.readers import genesys_rows
+    rows = genesys_rows(json.dumps({"conversations": [answered_call("CONV-ANS")]}))
+    agent_rows = [r for r in rows if r.get("answer")]
+    assert agent_rows and agent_rows[0]["answer"] == "2026-01-05T09:00:05Z"
+    assert agent_rows[0]["state"] == "ended"
