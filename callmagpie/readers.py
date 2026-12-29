@@ -29,7 +29,8 @@ FS_STRUCTURED = ("freeswitch-json", "freeswitch-xml", "freeswitch-sqlite")
 TEAMS_STRUCTURED = ("teams-json",)
 ZOOM_STRUCTURED = ("zoom-phone-json",)
 GENESYS_STRUCTURED = ("genesys-json",)
-FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED + ZOOM_STRUCTURED + GENESYS_STRUCTURED
+WEBEX_STRUCTURED = ("webex-json",)
+FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED + ZOOM_STRUCTURED + GENESYS_STRUCTURED + WEBEX_STRUCTURED
 NO_HEADER = ("asterisk", "freeswitch")
 VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition", "amaflags",
                  "userfield", "did", "recordingfile", "peeraccount", "sequence",
@@ -426,6 +427,50 @@ def genesys_leg(n, row, tz, fmt_time, warn):
     return generic_leg(n, row, cmap, {}, tz, fmt_time, warn)
 
 
+WEBEX_MAP = {"callId": "callId", "group": "group", "start": "start", "answer": "answer", "end": "end",
+             "caller": "caller", "callee": "callee", "state": "state", "direction": "direction"}
+
+
+def webex_rows(text):
+    """Webex Calling detailed call history: an API page ("items", from /v1/cdr_feed or /v1/cdr_stream) or
+    one record, several pages or files pasted one after another. One row per record. Records with the same
+    Correlation ID are the legs of one call, so they share a call ID. A record seen twice (same Report ID,
+    for example across two pages) counts once. Rows are sorted by call start, because cdr_stream returns
+    records in the order they were stored."""
+    records = []
+    for obj in json_records(text):
+        if isinstance(obj, dict) and isinstance(obj.get("items"), list):
+            records.extend(obj["items"])
+        else:
+            records.append(obj)
+    seen, recs = set(), []
+    for r in records:
+        if not isinstance(r, dict):
+            continue
+        key = r.get("Report ID") or json.dumps(r, sort_keys=True)
+        if key in seen:
+            continue
+        seen.add(key)
+        recs.append(r)
+    recs.sort(key=lambda r: r.get("Start time") or "")
+    rows = []
+    for r in recs:
+        cid = r.get("Correlation ID") or r.get("Call ID") or r.get("Report ID") or ""
+        rows.append({"callId": cid, "group": cid, "start": r.get("Start time") or "",
+                     "answer": r.get("Answer time") or "", "end": r.get("Release time") or "",
+                     "caller": (r.get("Calling number") or "").strip(),
+                     "callee": (r.get("Called number") or "").strip(),
+                     "direction": (r.get("Direction") or "").lower(),
+                     # Only an answer time sets "ended"; Call outcome is not read as the answer.
+                     "state": "ended" if r.get("Answer time") else ""})
+    return rows
+
+
+def webex_leg(n, row, tz, fmt_time, warn):
+    cmap = WEBEX_MAP if row.get("state") else {k: v for k, v in WEBEX_MAP.items() if k != "state"}
+    return generic_leg(n, row, cmap, {}, tz, fmt_time, warn)
+
+
 def structured_rows(text, fmt):
     if fmt == "freeswitch-json":
         return [fs_json_row(o) for o in json_records(text)]
@@ -444,6 +489,10 @@ def read_rows(f, fmt, columns=None, delimiter=None):
         return
     if fmt in TEAMS_STRUCTURED:
         for n, rec in enumerate(teams_rows(text), 1):
+            yield n, rec
+        return
+    if fmt in WEBEX_STRUCTURED:
+        for n, rec in enumerate(webex_rows(text), 1):
             yield n, rec
         return
     if fmt in GENESYS_STRUCTURED:
@@ -969,4 +1018,5 @@ def merge_asterisk_local_pairs(legs, warn):
 READERS = {"asterisk": asterisk_leg, "asterisk-db": asterisk_leg, "freeswitch": freeswitch_leg,
            "cucm": cucm_leg, **{f: freeswitch_leg for f in FS_STRUCTURED}, "teams-json": teams_leg,
            "zoom-phone-json": zoom_leg,
-           "genesys-json": genesys_leg}
+           "genesys-json": genesys_leg,
+           "webex-json": webex_leg}

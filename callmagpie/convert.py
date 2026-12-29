@@ -360,6 +360,8 @@ def convert(f, fmt="asterisk", cmap=None, states=None, tz=timezone.utc, time_for
     vendor["zoom-phone-json"] = "us.zoom.phone"
     names["genesys-json"] = "Genesys Cloud CX"
     vendor["genesys-json"] = "com.genesys.cloud"
+    names["webex-json"] = "Webex Calling"
+    vendor["webex-json"] = "com.cisco.webex"
     vendor.update({f: "org.freeswitch" for f in FS_STRUCTURED})
     opt = {"pbx": pbx, "internal": internal_re, "source_id": source_id,
            "queue_answers": fmt.startswith("asterisk"),

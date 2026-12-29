@@ -17,6 +17,7 @@ NAMES = {"asterisk": "Asterisk Master.csv", "asterisk-db": "Asterisk CDR table (
          "zoom-phone-json": "Zoom Phone call history (API JSON: list and detail; made-up samples only so far)",
          "teams-json": "Microsoft Teams call records (Graph callRecord JSON; made-up samples only so far)",
          "genesys-json": "Genesys Cloud CX conversation details (JSON; made-up samples only so far)",
+         "webex-json": "Webex Calling detailed call history (JSON; made-up samples only so far)",
          "freeswitch-json": "FreeSWITCH mod_cdr_json (unverified: no real export checked yet)",
          "freeswitch-xml": "FreeSWITCH mod_cdr_xml (unverified: no real export checked yet)",
          "freeswitch-sqlite": "FreeSWITCH mod_cdr_sqlite (unverified: no real export checked yet)"}
@@ -84,6 +85,8 @@ def detect(text, delimiter=None, columns=None):
     if text.lstrip()[:1] in ("{", "[") and ('"call_path"' in text[:20000] or '"call_history"' in text[:20000]
                                              or '"call_elements"' in text[:20000]):
         return Guess("zoom-phone-json", "its records have Zoom Phone call history (list or detail)")
+    if text.lstrip()[:1] in ("{", "[") and '"Correlation ID"' in text[:20000] and '"Start time"' in text[:20000]:
+        return Guess("webex-json", "its records have Webex Calling detailed call history fields")
     if text.lstrip()[:1] in ("{", "[") and '"conversationId"' in text[:20000] and '"participants"' in text[:20000]:
         return Guess("genesys-json", "its records have Genesys conversations with participants and sessions")
     if text.lstrip()[:1] in ("{", "[") and '"sessions"' in text[:20000] and '"segments"' in text[:20000]:
