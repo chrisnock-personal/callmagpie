@@ -64,7 +64,7 @@ def is_count(value):
 
 def asterisk_row(r):
     """None when the row is a default cdr_csv row, else what is wrong with it."""
-    if not 16 <= len(r) <= 18:
+    if not 16 <= len(r) <= 21:
         return "field count"
     c = dict(zip(ASTERISK_COLUMNS, r))
     if c["disposition"].upper() not in DISPOSITIONS or not is_time(c["start"]) \

@@ -16,9 +16,10 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 # Column order of Asterisk cdr_csv (Master.csv); uniqueid and userfield only
-# when loguniqueid / loguserfield are on.
+# when loguniqueid / loguserfield are on. newcdrcolumns=yes appends peeraccount, linkedid and sequence (#59).
 ASTERISK_COLUMNS = ("accountcode src dst dcontext clid channel dstchannel lastapp lastdata start "
-                    "answer end duration billsec disposition amaflags uniqueid userfield").split()
+                    "answer end duration billsec disposition amaflags uniqueid userfield "
+                    "peeraccount linkedid sequence").split()
 # The "example" template of FreeSWITCH mod_cdr_csv (its default).
 FREESWITCH_COLUMNS = ("caller_id_name caller_id_number destination_number context start_stamp "
                       "answer_stamp end_stamp duration billsec hangup_cause uuid bleg_uuid accountcode "
@@ -246,8 +247,12 @@ def sqlite_records(data):
         table = "cdr" if "cdr" in names else (names[0] if names else None)
         if table is None:
             return []
-        return [{k: ("" if r[k] is None else str(r[k])) for k in r.keys()}
+        rows = [{k: ("" if r[k] is None else str(r[k])) for k in r.keys()}
                 for r in con.execute(f'select * from "{table}"')]
+        for row in rows:  # mod_cdr_sqlite names the column account_code; the CSV and JSON readers use accountcode (#59)
+            if "account_code" in row and "accountcode" not in row:
+                row["accountcode"] = row["account_code"]
+        return rows
     finally:
         con.close()
 
@@ -527,11 +532,17 @@ def webex_rows(text):
     for r in recs:
         cid = r.get("Correlation ID") or r.get("Call ID") or r.get("Report ID") or ""
         raw_direction = (r.get("Direction") or "").strip().lower()
+        # SIP_ENTERPRISE between two Webex numbers is an internal call (#59). This meaning is from a community
+        # thread, not an official definition; the README says so.
+        call_type = (r.get("Call type") or "").strip().upper()
+        direction = "internal" if call_type == "SIP_ENTERPRISE" else WEBEX_DIRECTIONS.get(raw_direction, raw_direction)
         rows.append({"callId": cid, "group": cid, "start": webex_utc(r.get("Start time")),
                      "answer": webex_utc(r.get("Answer time")), "end": webex_utc(r.get("Release time")),
                      "caller": (r.get("Calling number") or "").strip(),
                      "callee": (r.get("Called number") or "").strip(),
-                     "direction": WEBEX_DIRECTIONS.get(raw_direction, raw_direction),
+                     "direction": direction,
+                     # An automated attendant (menu) answers, not a person (#59).
+                     "autoAttendant": "automatedattendant" in (r.get("User type") or "").strip().lower(),
                      # Only an answer time sets "ended"; Call outcome is not read as the answer.
                      "state": "ended" if r.get("Answer time") else ""})
     return rows
@@ -539,7 +550,10 @@ def webex_rows(text):
 
 def webex_leg(n, row, tz, fmt_time, warn):
     cmap = WEBEX_MAP if row.get("state") else {k: v for k, v in WEBEX_MAP.items() if k != "state"}
-    return generic_leg(n, row, cmap, {}, tz, fmt_time, warn)
+    leg = generic_leg(n, row, cmap, {}, tz, fmt_time, warn)
+    if leg and row.get("autoAttendant"):
+        leg["person"] = False  # answered by the system: the call reached a menu, not a person
+    return leg
 
 
 AVAYA_MAP = {"callId": "callId", "group": "group", "start": "start", "end": "end",
@@ -886,7 +900,8 @@ def freeswitch_leg(n, r, tz, fmt_time, warn):
 # Cisco IP phones, the same shape for ATA, SPA, TCT, BOT and TAB clients); Jabber (CSF) names
 # follow the user's login. Media resources (conference bridges, MTPs, transcoders, music on
 # hold, annunciators) and CTI ports and route points are not phones and not trunks.
-CUCM_PHONE = re.compile(r"(?i)^((SEP|ATA|SPA|TCT|BOT|TAB)[0-9A-F]{12}|CSF[A-Za-z0-9._-]+)$")
+CUCM_PHONE = re.compile(r"(?i)^((SEP|ATA|SPA|TCT|BOT|TAB)[0-9A-F]{12}|AN[0-9A-F]{8,}|CSF[A-Za-z0-9._-]+)$")
+# AN + hex is an analog port on a VG gateway (#59); it is a phone, not a trunk.
 CUCM_MEDIA = re.compile(r"(?i)^((CFB|MTP|TRS|XCODE|MOH|ANN)[_-]\d+|CTI(RP|Port)[A-Za-z0-9_.-]*)$")
 CUCM_VOICEMAIL = re.compile(r"(?i)^(CiscoUM|CiscoUnity|UnityConnection|CUC)")
 CUCM_SPLIT = "393216"  # origCause_value / destCause_value when a transfer or conference splits the call
@@ -980,7 +995,10 @@ def cucm_leg(n, r, tz, fmt_time, warn):
         dst=(orig_dn or final), disposition=disp, answered=answered,
         person=answered and not voicemail, voicemail=voicemail, agent=agent,
         device=(r.get("destDeviceName") or "").strip(), caller_device=(r.get("origDeviceName") or "").strip(),
-        queue=(r.get("huntPilotDN") or "").strip(),
+        # An unanswered hunt-pilot call has no huntPilotDN; the pattern usage 7 marks the pilot, which is then
+        # the original called number (#59, Cisco CDR examples "Abandoned or Failed Calls").
+        queue=(r.get("huntPilotDN") or "").strip() or (
+            orig_dn if not answered and (r.get("calledPartyPatternUsage") or "").strip() == "7" else ""),
         queueWait=num(r.get("totalWaitTimeInQueue")) if queued else None,
         direction=cucm_direction(orig_kind, dest_kind), raw=raw_fields(r),
         codecs=cucm_codecs(r),
@@ -1024,7 +1042,24 @@ def cucm_quality(f):
              "latencyMs": num(r.get("latency")),
              "packetLossPercent": round(100.0 * lost / (lost + got), 2) if lost >= 0 and lost + got > 0 else None}
         key = (cucm_call_key(r), (r.get("callIdentifier") or "").strip())
-        out[key] = {k: v for k, v in q.items() if v is not None}
+        seg = {k: v for k, v in q.items() if v is not None}
+        # SCCP phones write one CMR per hold or resume segment (#59). Keep the worst of them, not the last.
+        out[key] = merge_cmr_segments(out[key], seg) if key in out else seg
+    return out
+
+
+def merge_cmr_segments(a, b):
+    """Two CMR segments of one call leg. Worst MOS, loss, jitter and latency are kept; concealed seconds
+    add up; the concealment ratio keeps the higher value. This combining rule is a design choice."""
+    out = dict(a)
+    if "mosScore" in b:
+        out["mosScore"] = min(a["mosScore"], b["mosScore"]) if "mosScore" in a else b["mosScore"]
+    for k in ("packetLossPercent", "jitterMs", "latencyMs", "concealmentRatio"):
+        if k in b:
+            out[k] = max(a[k], b[k]) if k in a else b[k]
+    for k in ("concealedSeconds", "severelyConcealedSeconds"):
+        if k in b:
+            out[k] = a.get(k, 0.0) + b[k]
     return out
 
 
