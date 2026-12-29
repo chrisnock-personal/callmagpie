@@ -69,3 +69,26 @@ def test_numbers_come_from_ani_and_dnis_only_when_they_are_numbers(tmp_path, run
     assert "+15550123" in out
     assert "agent-desk-7" not in out
     assert "example.test" not in out
+
+
+def test_direction_is_read_from_the_documented_fields(tmp_path, run):
+    """originatingDirection (conversation) and direction (session) are documented; a made-up outbound call must not show inbound."""
+    segs = [seg("alert", "2026-01-05T09:00:00Z", "2026-01-05T09:00:05Z"),
+            seg("interact", "2026-01-05T09:00:05Z", "2026-01-05T09:03:00Z")]
+    out_call = conv("CONV-OUT", [(PID_CUST, "customer", [session("S-O", segments=segs)])])
+    out_call["originatingDirection"] = "outbound"
+    f = tmp_path / "out.json"
+    f.write_text(json.dumps({"conversations": [out_call]}), encoding="utf-8")
+    code, out, err = run(f, "--tz", "UTC", "--json")
+    assert code == 0, err
+    assert json.loads(out)["call"]["direction"] == "outbound"
+    # The session's own direction is used when it is given, even if the conversation says otherwise.
+    sess = session("S-P", segments=segs)
+    sess["direction"] = "inbound"
+    both = conv("CONV-IN", [(PID_CUST, "customer", [sess])])
+    both["originatingDirection"] = "outbound"
+    f2 = tmp_path / "both.json"
+    f2.write_text(json.dumps({"conversations": [both]}), encoding="utf-8")
+    code, out, err = run(f2, "--tz", "UTC", "--json")
+    assert code == 0, err
+    assert json.loads(out)["call"]["direction"] == "inbound"

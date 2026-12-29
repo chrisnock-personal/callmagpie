@@ -46,3 +46,35 @@ def test_rows_are_sorted_by_start_and_keep_only_plain_numbers():
     assert rows[0]["caller"] == "alice@example.test"  # kept as written; the reader does not validate numbers
     assert rows[1]["state"] == "ended" and rows[1]["answer"] == "2026-01-05T10:00:03.000Z"
     assert rows[0]["state"] == "" and rows[0]["answer"] == ""  # no answer time: not marked answered
+
+
+def test_documented_direction_values_are_mapped(tmp_path, run):
+    """ORIGINATING is an outbound call and TERMINATING an inbound one; both were shown as unknown before."""
+    out_rec = rec("R-O", "C-O", "2026-01-05T09:00:00.000Z", direction="ORIGINATING", answer="2026-01-05T09:00:05.000Z")
+    in_rec = rec("R-I", "C-I", "2026-01-05T10:00:00.000Z", direction="TERMINATING", answer="2026-01-05T10:00:05.000Z")
+    f = tmp_path / "dir.json"
+    f.write_text(json.dumps({"items": [out_rec]}), encoding="utf-8")
+    code, out, err = run(f, "--tz", "UTC", "--json")
+    assert code == 0, err
+    assert json.loads(out)["call"]["direction"] == "outbound"
+    f2 = tmp_path / "dir2.json"
+    f2.write_text(json.dumps({"items": [in_rec]}), encoding="utf-8")
+    code, out, err = run(f2, "--tz", "UTC", "--json")
+    assert code == 0, err
+    assert json.loads(out)["call"]["direction"] == "inbound"
+
+
+def test_release_time_without_offset_is_utc_not_the_local_zone(tmp_path, run):
+    """Release time "2026-01-05 09:05:00.000" (no offset, documented as UTC) read with --tz +01:00 once ended the
+    call before it started. Read as UTC, talk time is the 295 s from answer to release."""
+    r = rec("R-1", "C-1", "2026-01-05T09:00:00.000Z", answer="2026-01-05T09:00:05.000Z",
+            release="2026-01-05 09:05:00.000")
+    f = tmp_path / "rel.json"
+    f.write_text(json.dumps({"items": [r]}), encoding="utf-8")
+    code, out, err = run(f, "--tz", "+01:00", "--json")
+    assert code == 0, err
+    call = json.loads(out)["call"]
+    assert "before" not in err
+    assert call["started"] == "2026-01-05T10:00:00+01:00"  # 09:00 UTC, shown in the --tz zone
+    assert "2026-01-05T09:05:00.000Z" in json.dumps(call)  # release at 09:05 UTC, not 08:05
+    assert "295" in json.dumps(call)  # talk time from answer (09:00:05) to release
