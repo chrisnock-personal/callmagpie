@@ -348,7 +348,8 @@ def download(s, data):
 def callbacks_csv(rows):
     """For a spreadsheet. Text from a file must not be run there as a formula."""
     def safe(value):
-        return "'" + value if re.match(r"[=+\-@\t\r]", value) and not re.fullmatch(r"\+[\d ().*-]+", value) else value
+        body = value.lstrip(" ")  # spaces before a formula character do not stop a spreadsheet from running it
+        return "'" + value if re.match(r"[=+\-@\t\r]", body) and not re.fullmatch(r"\+[\d ().*-]+", body) else value
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(("Caller", "Missed", "First missed", "Last missed"))
