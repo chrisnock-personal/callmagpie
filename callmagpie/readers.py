@@ -444,6 +444,18 @@ WEBEX_MAP = {"callId": "callId", "group": "group", "start": "start", "answer": "
              "caller": "caller", "callee": "callee", "state": "state", "direction": "direction"}
 
 
+WEBEX_DIRECTIONS = {"originating": "outbound", "terminating": "inbound"}
+
+
+def webex_utc(value):
+    """Webex's documented Release time can be "2023-10-12 21:22:32.621" with no offset. The docs say it is UTC,
+    so it is read as UTC (not in the --tz zone). Values with an offset are left as they are."""
+    v = (value or "").strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?", v):
+        return v.replace(" ", "T") + "Z"
+    return v
+
+
 def webex_rows(text):
     """Webex Calling detailed call history: an API page ("items", from /v1/cdr_feed or /v1/cdr_stream) or
     one record, several pages or files pasted one after another. One row per record. Records with the same
@@ -469,11 +481,12 @@ def webex_rows(text):
     rows = []
     for r in recs:
         cid = r.get("Correlation ID") or r.get("Call ID") or r.get("Report ID") or ""
-        rows.append({"callId": cid, "group": cid, "start": r.get("Start time") or "",
-                     "answer": r.get("Answer time") or "", "end": r.get("Release time") or "",
+        raw_direction = (r.get("Direction") or "").strip().lower()
+        rows.append({"callId": cid, "group": cid, "start": webex_utc(r.get("Start time")),
+                     "answer": webex_utc(r.get("Answer time")), "end": webex_utc(r.get("Release time")),
                      "caller": (r.get("Calling number") or "").strip(),
                      "callee": (r.get("Called number") or "").strip(),
-                     "direction": (r.get("Direction") or "").lower(),
+                     "direction": WEBEX_DIRECTIONS.get(raw_direction, raw_direction),
                      # Only an answer time sets "ended"; Call outcome is not read as the answer.
                      "state": "ended" if r.get("Answer time") else ""})
     return rows
