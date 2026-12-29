@@ -29,10 +29,12 @@ FREESWITCH_COLUMNS = ("caller_id_name caller_id_number destination_number contex
 FS_STRUCTURED = ("freeswitch-json", "freeswitch-xml", "freeswitch-sqlite")
 TEAMS_STRUCTURED = ("teams-json",)
 ZOOM_STRUCTURED = ("zoom-phone-json",)
+# Zoom Meetings is a summary, not calls: the CLI handles it (callmagpie/meetings.py), so it is not read as call rows.
+ZOOM_MEETINGS = ("zoom-meetings-json",)
 GENESYS_STRUCTURED = ("genesys-json",)
 WEBEX_STRUCTURED = ("webex-json",)
 AVAYA_STRUCTURED = ("avaya-cdr",)
-FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED + ZOOM_STRUCTURED + GENESYS_STRUCTURED + WEBEX_STRUCTURED + AVAYA_STRUCTURED
+FORMATS = ("asterisk", "asterisk-db", "freeswitch", "cucm", "csv") + FS_STRUCTURED + TEAMS_STRUCTURED + ZOOM_STRUCTURED + ZOOM_MEETINGS + GENESYS_STRUCTURED + WEBEX_STRUCTURED + AVAYA_STRUCTURED
 NO_HEADER = ("asterisk", "freeswitch")
 VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition", "amaflags",
                  "userfield", "did", "recordingfile", "peeraccount", "sequence",
