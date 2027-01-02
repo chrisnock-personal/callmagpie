@@ -45,7 +45,9 @@ VENDOR_FIELDS = ("accountcode", "dcontext", "lastapp", "lastdata", "disposition"
                  "origCalledPartyRedirectOnBehalfOf", "lastRedirectRedirectOnBehalfOf", "totalWaitTimeInQueue",
                  "read_rate", "write_rate", "original_read_codec", "cc_agent_type", "cc_side",
                  "origMediaCap_payloadCapability", "destMediaCap_payloadCapability",
-                 "hold_accum_seconds", "clientMatterCode", "authCodeDescription")
+                 "hold_accum_seconds", "clientMatterCode", "authCodeDescription",
+                 "outpulsedCallingPartyNumber", "outpulsedCalledPartyNumber", "callSecuredStatus",
+                 "origIpv4v6Addr", "destIpv4v6Addr")
 DISPOSITIONS = {"ANSWERED", "NO ANSWER", "BUSY", "FAILED", "CONGESTION"}
 STATES = ("ongoing", "ended", "missed", "abandoned")
 DIRECTIONS = ("inbound", "outbound", "internal", "unknown")
