@@ -109,6 +109,38 @@ def test_cucm_client_matter_code_and_auth_description_are_vendor_fields():
     assert any(k.endswith(".authCodeDescription") and v == "Test Auth Team" for k, v in vendor.items())
 
 
+def test_cucm_remaining_thread_fields_are_vendor_fields():
+    # Made-up values: numbers sent out on a trunk, encryption status and endpoint addresses.
+    header = CUCM_HEADER + (",outpulsedCallingPartyNumber,outpulsedCalledPartyNumber,callSecuredStatus,"
+                            "origIpv4v6Addr,destIpv4v6Addr")
+    row = ("1,1,703,1798450000,5550101,1001,1001,1798450002,1798450062,60,16,16,"
+           "SEP00000000000A,SEP00000000000B,4,4,00000000-0000-4000-8000-000000000024,"
+           "0115550199,0115550100,1,198.51.100.10,198.51.100.20")
+    text = "\n".join([header, CUCM_TYPES + ",STRING,STRING,STRING,STRING,STRING", row])
+    rec = convert(io.StringIO(text), fmt="cucm", tz=timezone.utc).records[0]
+    vendor = rec["vendorSpecificFields"]
+    assert any(k.endswith(".outpulsedCallingPartyNumber") and v == "0115550199" for k, v in vendor.items())
+    assert any(k.endswith(".outpulsedCalledPartyNumber") and v == "0115550100" for k, v in vendor.items())
+    assert any(k.endswith(".callSecuredStatus") and v == "1" for k, v in vendor.items())
+    assert any(k.endswith(".origIpv4v6Addr") and v == "198.51.100.10" for k, v in vendor.items())
+    assert any(k.endswith(".destIpv4v6Addr") and v == "198.51.100.20" for k, v in vendor.items())
+    page = {"data": [rec], "pagination": {"page": 1, "pageSize": 1, "totalPages": 1, "totalRecords": 1}}
+    assert [e.message for e in validator(True).iter_errors(page)] == []
+
+
+def test_cucm_remaining_thread_fields_are_absent_when_blank():
+    header = CUCM_HEADER + (",outpulsedCallingPartyNumber,outpulsedCalledPartyNumber,callSecuredStatus,"
+                            "origIpv4v6Addr,destIpv4v6Addr")
+    row = ("1,1,704,1798450000,5550101,1001,1001,1798450002,1798450062,60,16,16,"
+           "SEP00000000000A,SEP00000000000B,4,4,00000000-0000-4000-8000-000000000025,,,,,")
+    text = "\n".join([header, CUCM_TYPES + ",STRING,STRING,STRING,STRING,STRING", row])
+    rec = convert(io.StringIO(text), fmt="cucm", tz=timezone.utc).records[0]
+    keys = set(rec["vendorSpecificFields"])
+    for name in ("outpulsedCallingPartyNumber", "outpulsedCalledPartyNumber", "callSecuredStatus",
+                 "origIpv4v6Addr", "destIpv4v6Addr"):
+        assert not any(k.endswith("." + name) for k in keys)
+
+
 def test_cucm_codecs_pass_the_schema():
     rec = cucm("1,1,700,1798450000,5550101,1001,1001,1798450002,1798450062,60,16,16,"
                "SEP00000000000A,SEP00000000000B,4,11,00000000-0000-4000-8000-000000000021").records[0]
