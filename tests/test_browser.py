@@ -278,3 +278,26 @@ def test_calls_by_number_dialled_and_queue(page, url, width):
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     if os.environ.get("SHOTS"):
         page.screenshot(path=f"{os.environ['SHOTS']}/by-number-{width}.png", full_page=True)
+
+
+@pytest.mark.parametrize("width", [1280, 390, 360])
+def test_zoom_meetings_summary_is_not_calls(page, url, width):
+    """#49: Zoom Meetings shows as a meetings summary in the web page, never as calls or missed calls."""
+    page.set_viewport_size({"width": width, "height": 800})
+    page.locator("#file").set_input_files(str(EXAMPLES / "zoom-meetings.json"))
+    heading(page, "Zoom Meetings summary")
+    main = page.locator("main")
+    expect(main).to_contain_text("2 meetings")
+    expect(main).to_contain_text("1 h 05 min")
+    expect(main).to_contain_text("Meetings are not calls")
+    expect(main).to_contain_text("None is counted as answered or missed")
+    expect(main).to_contain_text("What the pages say")
+    expect(page.get_by_role("heading", name="All calls")).to_have_count(0)
+    expect(main).not_to_contain_text("Gave up waiting")
+    expect(main).not_to_contain_text("Missed calls")
+    assert page.locator("#steps li").nth(3).get_attribute("aria-current") == "step"
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+    if os.environ.get("SHOTS"):
+        page.screenshot(path=f"{os.environ['SHOTS']}/zoom-meetings-{width}.png", full_page=True)
+    page.get_by_role("button", name="Start again").click()
+    heading(page, "See what happened on your phones")

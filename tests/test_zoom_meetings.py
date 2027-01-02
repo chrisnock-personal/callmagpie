@@ -93,3 +93,23 @@ def test_detection_does_not_take_zoom_phone_or_teams_json(tmp_path, run):
     teams = '{"id": "made-up", "sessions": [{"segments": []}], "meetings": []}'
     assert detect(phone).format == "zoom-phone-json"
     assert detect(teams).format == "teams-json"
+
+
+def test_a_next_page_token_is_warned_about_for_both_pages(tmp_path, run):
+    f = write(tmp_path, list_page(MEETING_A, token="next-meetings"),
+              participants_page(1001, "Made-up A", token="next-people"))
+    code, out, err = run(f, "--json")
+    assert code == 0, err
+    warnings = json.loads(out)["warnings"]
+    assert any("meetings page has a next_page_token" in w for w in warnings)
+    assert any("participants page has a next_page_token" in w for w in warnings)
+    assert json.loads(out)["summary"]["meetings"] == 1
+
+
+def test_participants_only_input_says_there_is_no_meetings_list(tmp_path, run):
+    f = write(tmp_path, participants_page(1001, "Made-up A"))
+    code, out, err = run(f, "--json")
+    assert code == 0, err
+    doc = json.loads(out)
+    assert doc["summary"]["meetings"] == 0
+    assert any("no meetings list" in w for w in doc["warnings"])

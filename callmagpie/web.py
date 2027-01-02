@@ -22,14 +22,14 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
-from . import __version__, hours, pages
+from . import __version__, hours, meetings, pages
 from .callview import describe
 from .cli import decode, sample_values, uneven_rows
 from .compare import compare, figures
 from .convert import Calls, check_columns, convert, open_cdr, validate
 from .detect import NAMES, detect, first_rows, is_count, is_time
 from .match import column_values, guess_map, guess_outcome, reads, time_formats
-from .readers import MAP_KEYS, STATES, map_state, parse_time, parse_tz, read_header, read_rows
+from .readers import MAP_KEYS, STATES, ZOOM_MEETINGS, map_state, parse_time, parse_tz, read_header, read_rows
 from .report import masker, not_called_back
 
 LIMIT_MB = 10
@@ -133,9 +133,6 @@ def recognise(s, data):
     if s["map"] and set(s["map"].values()) <= set(read_header(text)):
         return text, "csv", "a column map was given", None
     guess = detect(text, None, columns)
-    if guess.format == "zoom-meetings-json":
-        # A meetings summary is command-line only for now (its web view needs an approved mock-up).
-        raise Problem("Zoom Meetings files are summarised by the command line only, for now.")
     if guess.format:
         return text, guess.format, guess.reason, columns
     if guess.advised or columns:
@@ -276,9 +273,12 @@ def compare_step(s, data):
             continue
         try:
             one = {"calls": data[key]}
-            if recognise(s, one)[1] is None:
+            fmt = recognise(s, one)[1]
+            if fmt is None:
                 raise Problem("we do not know this file format. Open the file on the first screen, match its columns, "
                               "save the column map, then load it here.")
+            if fmt in ZOOM_MEETINGS:
+                raise Problem(f"{name}: Zoom Meetings files are a summary, not calls, and cannot be compared.")
             r = read(dict(s), one)
         except (ValueError, csv.Error) as e:
             raise Problem(f"{name}: {pages.sentence(str(e))}") from None
@@ -291,12 +291,23 @@ def compare_step(s, data):
             "html": pages.compare_screen(result, LIMIT_MB)}
 
 
+def meetings_step(s, data):
+    """Zoom Meetings: the summary screen, never a call result. Meetings have no answered/missed outcome."""
+    text = decode(data["calls"], "this file")
+    s["step"] = "meetings"
+    return {"step": 4, "settings": kept(s), "html": pages.meetings_screen(meetings.summarise(text))}
+
+
 def step(s, data):
     """The next screen: {step, html, settings} and, for the result, the calls."""
     if s["step"] == "compare":
         return compare_step(s, data)
+    if s["step"] == "meetings":
+        return meetings_step(s, data)
     if s["step"] == "start":
         fmt = recognise(s, data)[1]
+        if fmt in ZOOM_MEETINGS:
+            return meetings_step(s, data)
         s["step"] = "confirm" if fmt else "match"
     if s["step"] == "match":
         return show_match(s, data)
@@ -328,6 +339,8 @@ def download(s, data):
     """(file name, content type, bytes)."""
     def as_json(value):
         return (json.dumps(value, indent=2, allow_nan=False) + "\n").encode()
+    if recognise(s, data)[1] in ZOOM_MEETINGS:
+        raise Problem("A Zoom Meetings file has a summary on screen only; there is nothing to download.")
     r = read(s, data)
     if s["kind"] == "map" and r.format == "csv":
         return "callmagpie-map.json", "application/json", as_json(

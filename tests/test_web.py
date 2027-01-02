@@ -366,3 +366,50 @@ def test_nothing_is_written_logged_or_sent(tmp_path):
 
 def test_every_word_put_on_a_page_is_escaped_unless_it_is_markup():
     assert pages.h("{a}{b}{c}", a="<", b=pages.h("<b>{x}</b>", x="&"), c=["'", None]) == "&lt;<b>&amp;</b>&#x27;"
+
+
+# ---------- Zoom Meetings: a summary, never calls (#49) ----------
+
+MEETINGS_SAMPLE = json.dumps({
+    "page_size": 300, "total_records": 2, "next_page_token": "", "meetings": [
+        {"uuid": "made-up-uuid-a", "id": 1001, "start_time": "2026-12-01T09:00:00Z", "duration": "45",
+         "participants": 2, "has_recording": True, "has_video": True},
+        {"uuid": "made-up-uuid-b", "id": 1002, "start_time": "2026-12-02T14:00:00Z", "duration": "20",
+         "participants": 1, "has_recording": False, "has_video": False},
+    ]}).encode() + b"\n" + json.dumps({
+    "meeting_number": "1001", "next_page_token": "", "participants": [
+        {"user_name": "Made-up A", "join_time": "2026-12-01T09:01:00Z", "leave_time": "2026-12-01T09:40:00Z"},
+        {"user_name": "Made-up B", "join_time": "2026-12-01T09:02:00Z", "leave_time": "2026-12-01T09:41:00Z"},
+    ]}).encode()
+
+
+def test_zoom_meetings_in_the_web_is_a_summary_never_calls(server):
+    status, page = step(server, {"step": "start"}, MEETINGS_SAMPLE)
+    assert status == 200 and page["step"] == 4
+    assert "calls" not in page
+    html = page["html"]
+    for words in ("Zoom Meetings summary", "2 meetings", "1 h 05 min", "avg 1.5", "With a recording",
+                  "Meetings are not calls", "None is counted as answered or missed", "Business plan",
+                  "next_page_token", "Start again"):
+        assert words in html, words
+    for banned in ("Missed calls", "Gave up waiting", "Rang out", "All calls", "07700"):
+        assert banned not in html, banned
+
+
+def test_zoom_meetings_web_shows_warnings_and_handles_no_meetings(server):
+    doc = json.dumps({"meetings": [{"uuid": "made-up-uuid-c", "id": 1003, "start_time": "2026-12-03T10:00:00Z",
+                                    "duration": "unknown"}], "next_page_token": "more"}).encode()
+    status, page = step(server, {"step": "start"}, doc)
+    assert status == 200 and "usable duration" in page["html"] and "next_page_token" in page["html"]
+    # A participants-only paste is recognised, says there is no meetings list and shows no meetings.
+    only_people = json.dumps({"meeting_number": "1001", "participants": [{"user_name": "Made-up A"}]}).encode()
+    status, page = step(server, {"step": "start"}, only_people)
+    assert status == 200 and "No meetings found in this file." in page["html"]
+    assert "no meetings list" in page["html"] and "Meetings are not calls" in page["html"]
+
+
+def test_zoom_meetings_cannot_be_compared_or_downloaded(server):
+    status, _, body = send(server, "/step", pack({"step": "compare"}, {"calls": MEETINGS_SAMPLE, "callsB": MEETINGS_SAMPLE}))
+    assert status == 400 and "cannot be compared" in json.loads(body)["error"]
+    status, _, body = send(server, "/download", pack({"kind": "report"}, {"calls": MEETINGS_SAMPLE}))
+    assert status == 400 and "nothing to download" in json.loads(body)["error"].lower()
