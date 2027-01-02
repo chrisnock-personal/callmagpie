@@ -488,6 +488,46 @@ def summary(records, rep, tz):
              z=rep["timezone"].replace("_", " "), t=headline(rep))
 
 
+def _meeting_time(minutes):
+    h_, m_ = divmod(int(minutes), 60)
+    return f"{h_} h {m_:02d} min" if h_ else f"{m_} min"
+
+
+def meetings_screen(s):
+    """Zoom Meetings: a summary of meetings, never calls. No call outcomes, no missed calls."""
+    note = h('<div class="note"><b>Meetings are not calls.</b> None is counted as answered or missed, and no call outcome is shown.</div>')
+    warnings = notes_box(s["warnings"])
+    restart = h('<p class="gap"><button class="btn ghost" data-go="restart">Start again</button></p>')
+    if not s["meetings"]:
+        return h('''<h1 tabindex="-1">Zoom Meetings summary</h1><p class="muted small">Zoom Meetings</p>{note}
+<div class="card"><p>No meetings found in this file.</p></div>{w}{r}''', note=note, w=warnings, r=restart)
+    span = "" if not s["firstDay"] else (f" · {s['firstDay']}" if s["firstDay"] == s["lastDay"] else f" · {s['firstDay']} to {s['lastDay']}")
+    counts = (h("average {a}, most {m} (from {n} meetings with a participant count)",
+                a=s["averageParticipants"], m=s["mostParticipants"], n=s["meetingsWithParticipants"])
+              if s["averageParticipants"] is not None else "no participant counts in the input")
+    duration_note = ("" if s["meetingsWithDuration"] == s["meetings"] else
+                     f"; {s['meetings'] - s['meetingsWithDuration']} meeting(s) without a usable duration left out")
+    tiles_ = h('<div class="tiles even">{t}</div>', t=[
+        tile("Meetings", f"{s['meetings']:,}", (f"{s['firstDay']} to {s['lastDay']}" if s["firstDay"] else "dates not known"), hero=True),
+        tile("Total meeting time", _meeting_time(s["totalMinutes"]), f"from {s['meetingsWithDuration']} meeting(s) with a duration{duration_note}"),
+        tile("People per meeting", "Not known" if s["averageParticipants"] is None else f"avg {s['averageParticipants']}", counts,
+             "muted" if s["averageParticipants"] is None else ""),
+        tile("With a recording", f"{s['withRecording']:,}", f"of {s['meetings']:,} meetings"),
+        tile("With video", f"{s['withVideo']:,}", f"of {s['meetings']:,} meetings"),
+    ])
+    table = h("""<div class="card"><h2>What the pages say</h2><table><tbody>
+<tr><td class="muted nw">Meetings</td><td>{n}{span}</td></tr>
+<tr><td class="muted nw">Total meeting time</td><td>{total}</td></tr>
+<tr><td class="muted nw">People per meeting</td><td>{people}</td></tr>
+<tr><td class="muted nw">With a recording</td><td>{rec}</td></tr>
+<tr><td class="muted nw">With video</td><td>{vid}</td></tr>
+</tbody></table></div>""", n=f"{s['meetings']:,}", span=span, total=_meeting_time(s["totalMinutes"]),
+        people=counts, rec=f"{s['withRecording']:,} of {s['meetings']:,}", vid=f"{s['withVideo']:,} of {s['meetings']:,}")
+    about = h("""<div class="card"><h2>What to know</h2><p class="small muted">Zoom's dashboard meetings API needs a Business plan or higher; each request covers one month, within the last six months. Both the meetings list and each participants list are paged with a next_page_token: if a page says there are more pages, add the remaining pages, as this summary covers the pages in the file. Participants link to a meeting by its numeric id.</p></div>""")
+    return h('''<h1 tabindex="-1">Zoom Meetings summary</h1><p class="muted small">{n} meetings{span}</p>{note}{t}{table}{about}{w}{r}''',
+             n=f"{s['meetings']:,}", span=span, note=note, t=tiles_, table=table, about=about, w=warnings, r=restart)
+
+
 def downloads(fmt):
     return h("""<div class="row gap"><button class="btn" data-download="report">Download report</button><button class="btn ghost" data-download="open-cdr">Open CDR JSON</button>{m}<button class="link" data-go="confirm">Change time zone or settings</button><button class="link" data-go="restart">Start again</button></div>
 <p class="small gap"><label><input type="checkbox" name="mask"> Hide outside numbers and callers' names in the report.</label> <span class="muted">Open CDR JSON always holds full numbers.</span></p>""",

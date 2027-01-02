@@ -37,12 +37,19 @@ def read(text):
     which is the meeting's numeric id. A meeting seen on two pages counts once; a participant entry seen on
     two pages of the same meeting counts once."""
     warnings, meetings, people = [], [], {}
+    saw_meetings_page = saw_participants_page = more_meetings = more_people = False
     for obj in json_records(text):
         if not isinstance(obj, dict):
             continue
         if isinstance(obj.get("meetings"), list):
+            saw_meetings_page = True
+            if obj.get("next_page_token"):
+                more_meetings = True
             meetings.extend(m for m in obj["meetings"] if isinstance(m, dict))
         if isinstance(obj.get("participants"), list):
+            saw_participants_page = True
+            if obj.get("next_page_token"):
+                more_people = True
             key = str(obj.get("meeting_number") or "")
             if not key:
                 warnings.append("a participants page has no meeting_number, so its people are not linked to a meeting")
@@ -51,6 +58,12 @@ def read(text):
             for p in obj["participants"]:
                 if isinstance(p, dict):
                     bucket.setdefault(json.dumps(p, sort_keys=True), p)
+    if more_meetings:
+        warnings.append("a meetings page has a next_page_token, so more meetings exist; this summary covers only the pages in the input")
+    if more_people:
+        warnings.append("a participants page has a next_page_token, so more participants exist; this summary covers only the pages in the input")
+    if saw_participants_page and not saw_meetings_page:
+        warnings.append("only participants pages were found, with no meetings list, so there are no meetings to summarise")
     out, seen = [], set()
     for m in meetings:
         key = str(m.get("uuid") or m.get("id") or "")
